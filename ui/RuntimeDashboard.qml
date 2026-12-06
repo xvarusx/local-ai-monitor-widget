@@ -7,7 +7,6 @@ Item {
     property var theme
     property var onLoadModel: null
     property var onUnloadModel: null
-    property var onDeleteModel: null
     property string selectedRuntimeId: ""
 
     readonly property color surface: theme ? theme.surface : "#13141c"
@@ -16,6 +15,9 @@ Item {
     readonly property color foreground: theme ? theme.foreground : "#c0caf5"
     readonly property color muted: theme ? theme.muted : "#565f89"
     readonly property color accent: theme ? theme.accent : "#7aa2f7"
+    readonly property color success: theme ? theme.success : root.success
+    readonly property color urgent: theme ? theme.urgent : root.urgent
+    readonly property color selectedSurface: theme ? theme.surface : "#13141c"
     readonly property string fontFamily: theme ? theme.fontFamily : "monospace"
     readonly property int titleSize: theme ? theme.fontSizeTitle : 14
     readonly property int bodySize: theme ? theme.fontSizeBody : 12
@@ -158,7 +160,7 @@ Item {
                         height: 34
                         radius: 6
                         color: root.currentAdapter() && root.currentAdapter().id === runtime.id
-                            ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16) : root.background
+                            ? root.selectedSurface : root.background
                         border.width: root.currentAdapter() && root.currentAdapter().id === runtime.id ? 1 : 0
                         border.color: root.accent
 
@@ -168,7 +170,7 @@ Item {
                             Rectangle {
                                 width: 7; height: 7; radius: 4
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: runtime.state === "running" ? "#9ece6a" : "#f7768e"
+                                color: runtime.state === "running" ? root.success : root.urgent
                             }
                             Text {
                                 text: runtime.name
@@ -202,7 +204,7 @@ Item {
                     Rectangle {
                         width: 7; height: 7; radius: 4
                         anchors.verticalCenter: parent.verticalCenter
-                        color: selectedSection.runtime && selectedSection.runtime.state === "running" ? "#9ece6a" : "#f7768e"
+                        color: selectedSection.runtime && selectedSection.runtime.state === "running" ? root.success : root.urgent
                     }
                     Text {
                         text: selectedSection.runtime ? selectedSection.runtime.name : "No runtime detected"
@@ -215,7 +217,7 @@ Item {
                         text: selectedSection.runtime
                             ? (selectedSection.runtime.state === "running" ? "ACTIVE" : "OFFLINE")
                             : ""
-                        color: selectedSection.runtime && selectedSection.runtime.state === "running" ? "#9ece6a" : "#f7768e"
+                        color: selectedSection.runtime && selectedSection.runtime.state === "running" ? root.success : root.urgent
                         font.family: root.fontFamily
                         font.pixelSize: root.captionSize
                     }
@@ -242,7 +244,7 @@ Item {
                         Rectangle {
                             anchors.fill: parent
                             radius: 5
-                            color: entry.loaded ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07) : root.background
+                            color: entry.loaded ? root.selectedSurface : root.background
                             border.color: entry.loaded ? root.accent : root.borderColor
                             border.width: 1
                         }
@@ -277,7 +279,7 @@ Item {
                                     spacing: 8
                                     Text {
                                         text: entry.loaded ? "■" : "▶"
-                                        color: entry.loaded ? "#f7768e" : "#9ece6a"
+                                        color: entry.loaded ? root.urgent : root.success
                                         font.pixelSize: 14
                                         anchors.verticalCenter: parent.verticalCenter
                                         MouseArea {
@@ -288,18 +290,6 @@ Item {
                                                     if (root.onUnloadModel) root.onUnloadModel(selectedSection.runtime, entry.id)
                                                 } else if (root.onLoadModel) root.onLoadModel(selectedSection.runtime, entry.id)
                                             }
-                                        }
-                                    }
-                                    Text {
-                                        text: "×"
-                                        color: selectedSection.runtime && selectedSection.runtime.id === "lmstudio" ? root.muted : "#f7768e"
-                                        font.pixelSize: 15
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            enabled: selectedSection.runtime && selectedSection.runtime.id !== "lmstudio"
-                                                && selectedSection.runtime.state === "running"
-                                            onClicked: if (root.onDeleteModel) root.onDeleteModel(selectedSection.runtime, entry.id)
                                         }
                                     }
                                 }
@@ -342,7 +332,7 @@ Item {
                     visible: !!(selectedSection.runtime && selectedSection.runtime.lastError
                         && selectedSection.runtime.state === "error")
                     text: selectedSection.runtime ? selectedSection.runtime.lastError : ""
-                    color: "#f7768e"
+                    color: root.urgent
                     font.family: root.fontFamily
                     font.pixelSize: 9
                     wrapMode: Text.Wrap

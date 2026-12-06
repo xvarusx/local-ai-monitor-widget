@@ -84,44 +84,17 @@ Scope {
                 theme: theme
             }
 
-            // Runtime sections
-            RuntimeSection {
-                id: ollamaSection
+            RuntimeDashboard {
+                id: runtimeDashboard
                 width: parent.width
-                adapter: ollamaAdapter
+                adapters: [ollamaAdapter, lmstudioAdapter, vllmAdapter]
                 gpuMemory: gpuMemory
-                config: config
                 theme: theme
-                onStart: function(ad) { return startRuntime(ad) }
-                onStop: function(ad) { return stopRuntime(ad) }
+                onStartRuntime: function(ad) { return startRuntime(ad) }
+                onStopRuntime: function(ad) { return stopRuntime(ad) }
                 onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
                 onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
-            }
-
-            RuntimeSection {
-                id: lmstudioSection
-                width: parent.width
-                adapter: lmstudioAdapter
-                gpuMemory: gpuMemory
-                config: config
-                theme: theme
-                onStart: function(ad) { return startRuntime(ad) }
-                onStop: function(ad) { return stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
-            }
-
-            RuntimeSection {
-                id: vllmSection
-                width: parent.width
-                adapter: vllmAdapter
-                gpuMemory: gpuMemory
-                config: config
-                theme: theme
-                onStart: function(ad) { return startRuntime(ad) }
-                onStop: function(ad) { return stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
+                onDeleteModel: function(ad, modelId) { return deleteModel(ad, modelId) }
             }
             }
         }

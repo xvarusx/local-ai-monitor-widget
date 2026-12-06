@@ -232,6 +232,7 @@ Item {
                                         font.pixelSize: 12
                                         MouseArea {
                                             anchors.fill: parent
+                                            enabled: runtime.state === "running"
                                             onClicked: {
                                                 if (entry.loaded) {
                                                     if (root.onUnloadModel) root.onUnloadModel(runtime, entry.id)
@@ -246,6 +247,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         MouseArea {
                                             anchors.fill: parent
+                                            enabled: runtime.id !== "lmstudio" && runtime.state === "running"
                                             onClicked: if (runtime.id !== "lmstudio" && root.onDeleteModel) root.onDeleteModel(runtime, entry.id)
                                         }
                                     }

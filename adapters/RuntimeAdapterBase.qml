@@ -22,6 +22,39 @@ Item {
     property string lastError: ""
     property var config
 
+    Component {
+        id: processFactory
+        Process {
+            id: processInstance
+            property string capturedStdout: ""
+            property string capturedStderr: ""
+            property var completion: null
+            stdout: StdioCollector { waitForEnd: true; onStreamFinished: processInstance.capturedStdout = text }
+            stderr: StdioCollector { waitForEnd: true; onStreamFinished: processInstance.capturedStderr = text }
+            onExited: function(code) {
+                var callback = processInstance.completion
+                if (callback) callback(code, processInstance.capturedStdout, processInstance.capturedStderr)
+                Qt.callLater(function() { processInstance.destroy() })
+            }
+        }
+    }
+
+    function runProcess(command) {
+        return new Promise(function(resolve, reject) {
+            var proc = processFactory.createObject(root)
+            if (!proc) {
+                reject(new Error("Could not create process component"))
+                return
+            }
+            proc.completion = function(code, stdout, stderr) {
+                if (code === 0) resolve({ stdout: stdout || "", stderr: stderr || "", code: code })
+                else reject(new Error(stderr || ("Process exited with code " + code)))
+            }
+            proc.command = command
+            proc.running = true
+        })
+    }
+
     function formatSize(bytes) {
         if (bytes === null || bytes === undefined || !isFinite(Number(bytes)) || Number(bytes) < 0) return "unknown"
         var size = Number(bytes)
@@ -40,32 +73,28 @@ Item {
     // can be installed but stopped, or its API can be running from another host.
     function checkExecutable(command) {
         if (!command) return Promise.resolve(false)
-        return new Promise(function(resolve) {
-            var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { id: p; property var done: null; onExited: function(code) { var cb = p.done; if (cb) cb(code === 0); Qt.callLater(function() { p.destroy() }) } }', root)
-            if (!proc) { resolve(false); return }
-            proc.done = resolve
-            var value = String(command)
-            var check = value.indexOf("~/") === 0 ? "test -x \"$HOME/" + value.slice(2) + "\"" : "command -v " + root.shellQuote(value) + " >/dev/null 2>&1 || test -x " + root.shellQuote(value)
-            proc.command = ["sh", "-lc", check]
-            proc.running = true
-        })
+        var value = String(command)
+        var check = value.indexOf("~/") === 0
+            ? "test -x \"$HOME/" + value.slice(2) + "\""
+            : "command -v " + root.shellQuote(value) + " >/dev/null 2>&1 || test -x " + root.shellQuote(value)
+        return root.runProcess(["sh", "-lc", check]).then(function() { return true }).catch(function() { return false })
     }
 
     // Every request owns its Process and callbacks. This avoids the old shared
     // _pendingResolve/_pendingReject race when multiple requests overlap.
     function httpRequest(method, url, data, timeoutMs) {
         var timeout = timeoutMs || (root.config && root.config.config && root.config.config.ui ? root.config.config.ui.http_timeout_ms : 2500) || 2500
-        return new Promise(function(resolve, reject) {
-            var qml = 'import QtQuick; import Quickshell.Io; Process { id: p; property string output: ""; property string errors: ""; property var done: null; property var fail: null; stdout: StdioCollector { waitForEnd: true; onStreamFinished: p.output = text }; stderr: StdioCollector { waitForEnd: true; onStreamFinished: p.errors = text }; onExited: function(code) { var ok = code === 0; var body = p.output; var err = p.errors; var yes = p.done; var no = p.fail; if (ok) { if (body && body.length) { try { body = JSON.parse(body) } catch (e) {} } else body = {}; if (yes) yes(body) } else { if (no) no(new Error(err || "HTTP request failed (curl exit " + code + ")")) } Qt.callLater(function() { p.destroy() }) } }'
-            var proc = Qt.createQmlObject(qml, root)
-            if (!proc) { reject(new Error("Could not create HTTP process")); return }
-            proc.done = resolve
-            proc.fail = reject
-            var args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), url]
-            if (method === "POST") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "POST", "-H", "Content-Type: application/json", "-d", data || "{}", url]
-            else if (method === "DELETE") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "DELETE", "-H", "Content-Type: application/json", "-d", data || "{}", url]
-            proc.command = args
-            proc.running = true
+        var args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000))]
+        if (method === "POST" || method === "DELETE") {
+            args.push("-X", method, "-H", "Content-Type: application/json", "-d", data || "{}")
+        }
+        args.push(url)
+        return root.runProcess(args).then(function(result) {
+            var body = result.stdout
+            if (body && body.length) {
+                try { return JSON.parse(body) } catch (e) { return body }
+            }
+            return {}
         })
     }
 

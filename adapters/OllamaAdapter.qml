@@ -217,3 +217,18 @@ RuntimeAdapterBase {
             })
     }
 }
+
+    function deleteModel(name) {
+        if (root.busy) return Promise.resolve()
+        root.busy = true
+        return root.httpRequest("DELETE", root.endpoint + "/api/delete", JSON.stringify({ name: name }))
+            .then(function() {
+                root.busy = false
+                return root.refresh()
+            })
+            .catch(function(err) {
+                root.busy = false
+                root.lastError = err.message
+                throw err
+            })
+    }

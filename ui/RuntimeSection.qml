@@ -1,9 +1,6 @@
 import QtQuick
 import QtQuick.Controls 2.15
 
-// RuntimeSection: one section per runtime in the panel
-// Receives all dependencies as properties
-
 Item {
     id: root
     property var adapter: null
@@ -13,95 +10,99 @@ Item {
     property var onStop: null
     property var onLoadModel: null
     property var onUnloadModel: null
-
-    // Injected theme (required)
     property var theme
 
-    // Resolved theme values with fallbacks
-    readonly property color t_surface: theme ? theme.surface : "#13141c"
-    readonly property color t_border: theme ? theme.border : "#292e42"
-    readonly property color t_muted: theme ? theme.muted : "#414868"
-    readonly property color t_foreground: theme ? theme.foreground : "#cacccc"
-    readonly property string t_fontFamily: theme ? theme.fontFamily : "monospace"
-    readonly property int t_fontSizeCaption: theme ? theme.fontSizeCaption : 10
-    readonly property int t_fontSizeBody: theme ? theme.fontSizeBody : 12
-    readonly property int t_fontSizeTitle: theme ? theme.fontSizeTitle : 14
-    readonly property int t_spacingSm: theme ? theme.spacingSm : 4
-    readonly property int t_spacingMd: theme ? theme.spacingMd : 6
-    readonly property int t_panelPadding: theme ? theme.panelPadding : 18
-    readonly property int t_cornerRadius: theme ? theme.cornerRadius : 8
-    readonly property int t_controlHeight: theme ? theme.controlHeight : 28
+    readonly property color surface: theme ? theme.surface : "#13141c"
+    readonly property color background: theme ? theme.background : "#1a1b26"
+    readonly property color borderColor: theme ? theme.border : "#292e42"
+    readonly property color foreground: theme ? theme.foreground : "#c0caf5"
+    readonly property color muted: theme ? theme.muted : "#565f89"
+    readonly property string fontFamily: theme ? theme.fontFamily : "sans-serif"
+    readonly property int titleSize: theme ? theme.fontSizeTitle : 14
+    readonly property int bodySize: theme ? theme.fontSizeBody : 12
+    readonly property int captionSize: theme ? theme.fontSizeCaption : 10
+    readonly property int radius: theme ? theme.radius : 8
 
-    // VRAM warning state
+    property bool modelsExpanded: false
     property var _vramWarningAction: null
-    property var _vramWarningModel: null
+    property string _vramWarningText: ""
     property bool _showVramWarning: false
 
-    width: 360
+    width: parent ? parent.width : 360
+    implicitHeight: cardContent.implicitHeight + 24
+    height: implicitHeight
+
+    Rectangle {
+        anchors.fill: parent
+        color: surface
+        border.color: borderColor
+        border.width: 1
+        radius: radius
+    }
 
     Column {
+        id: cardContent
         anchors.fill: parent
-        spacing: t_spacingMd
+        anchors.margins: 12
+        spacing: 10
 
-        // Header: name, status, version, endpoint
-        Rectangle {
+        Row {
             width: parent.width
-            height: 48
-            color: t_surface
-            border.color: t_border
-            border.width: 1
-            radius: t_cornerRadius
+            spacing: 8
 
-            Row {
-                anchors.fill: parent
-                anchors.margins: t_panelPadding
-                spacing: 12
-
+            Column {
+                width: Math.max(0, parent.width - status.width - 8)
+                spacing: 3
                 Text {
-                    text: root.adapter?.name || "Runtime"
-                    color: t_foreground
-                    font.family: t_fontFamily
-                    font.pixelSize: t_fontSizeTitle
-                    font.weight: Font.Bold
+                    text: root.adapter ? root.adapter.name : "Runtime"
+                    color: foreground
+                    font.family: fontFamily
+                    font.pixelSize: titleSize
+                    font.weight: Font.DemiBold
                 }
-
-                Item { width: 10 }
-
-                StatusDot {
-                    state: root.adapter?.state || "not-installed"
-                    label: ""
-                    lastError: root.adapter?.lastError
-                    theme: theme
-                }
-
-                Item { width: 10 }
-
                 Text {
-                    text: root.adapter?.version ? "v" + root.adapter.version : ""
-                    color: t_muted
-                    font.family: t_fontFamily
-                    font.pixelSize: t_fontSizeCaption
+                    width: parent.width
+                    text: root.adapter && root.adapter.endpoint ? root.adapter.endpoint : (root.adapter && root.adapter.state === "not-installed" ? "Runtime not detected" : "Configured endpoint")
+                    color: muted
+                    font.family: fontFamily
+                    font.pixelSize: captionSize
+                    elide: Text.ElideMiddle
                 }
+            }
 
-                Text {
-                    text: root.adapter?.endpoint || ""
-                    color: t_muted
-                    font.family: t_fontFamily
-                    font.pixelSize: t_fontSizeCaption
-                }
+            StatusDot {
+                id: status
+                width: 88
+                height: 24
+                state: root.adapter ? root.adapter.state : "not-installed"
+                label: state === "not-installed" ? "Missing" : state === "running" ? "Online" : state === "stopped" ? "Offline" : state === "error" ? "Error" : state
+                theme: root.theme
             }
         }
 
-        // Action buttons (Start/Stop)
         Row {
-            spacing: t_spacingSm
+            width: parent.width
+            spacing: 8
+            Text {
+                width: parent.width - startButton.width - 8
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.adapter && root.adapter.version ? "Version " + root.adapter.version : (root.adapter && root.adapter.lastError ? root.adapter.lastError : "Runtime status")
+                color: muted
+                font.family: fontFamily
+                font.pixelSize: captionSize
+                elide: Text.ElideRight
+            }
             ActionButton {
-                text: root.adapter?.state === "running" ? "Stop" : "Start"
-                busy: root.adapter?.busy || false
-                visible: root.adapter?.state !== "not-installed" && root.adapter?.state !== "error"
-                theme: theme
-                onAction: {
-                    if (root.adapter?.state === "running") {
+                id: startButton
+                width: 76
+                height: 28
+                visible: root.adapter && root.adapter.state !== "not-installed" && root.adapter.state !== "error"
+                text: root.adapter && root.adapter.state === "running" ? "Stop" : "Start"
+                busy: root.adapter ? root.adapter.busy : false
+                theme: root.theme
+                onAction: function() {
+                    if (!root.adapter) return
+                    if (root.adapter.state === "running") {
                         if (root.onStop) return root.onStop(root.adapter)
                     } else {
                         if (root.checkVramForStart()) return
@@ -111,136 +112,112 @@ Item {
             }
         }
 
-        // Loaded models
-        Column {
-            spacing: 4
-            visible: root.adapter?.loadedModels && root.adapter.loadedModels.length > 0
+        Rectangle { width: parent.width; height: 1; color: borderColor; opacity: 0.7 }
 
+        Text {
+            text: "LOADED MODELS"
+            color: muted
+            font.family: fontFamily
+            font.pixelSize: captionSize
+            font.weight: Font.Bold
+        }
+
+        Repeater {
+            model: root.adapter ? root.adapter.loadedModels : []
+            delegate: ModelRow {
+                width: cardContent.width
+                model: modelData
+                isLoaded: true
+                showAction: true
+                theme: root.theme
+                onAction: function(modelId, action) {
+                    if (action === "unload" && root.onUnloadModel) return root.onUnloadModel(root.adapter, modelId)
+                }
+            }
+        }
+
+        Text {
+            visible: !root.adapter || !root.adapter.loadedModels || root.adapter.loadedModels.length === 0
+            text: root.adapter && root.adapter.state === "running" ? "No models currently loaded" : "No live model data"
+            color: muted
+            font.family: fontFamily
+            font.pixelSize: captionSize
+        }
+
+        Rectangle { width: parent.width; height: 1; color: borderColor; opacity: 0.7 }
+
+        Row {
+            width: parent.width
+            spacing: 8
             Text {
-                text: "Loaded Models"
-                color: t_muted
-                font.family: t_fontFamily
-                font.pixelSize: t_fontSizeCaption
+                text: "LOCAL MODELS"
+                color: muted
+                font.family: fontFamily
+                font.pixelSize: captionSize
                 font.weight: Font.Bold
+                anchors.verticalCenter: parent.verticalCenter
             }
-
-            Repeater {
-                model: root.adapter?.loadedModels || []
-                delegate: ModelRow {
-                    model: modelData
-                    isLoaded: true
-                    theme: theme
-                    onAction: {
-                        if (action === "unload" && root.onUnloadModel) {
-                            root.onUnloadModel(root.adapter, modelData.id)
-                        }
-                    }
-                }
+            Item { width: 1; height: 1 }
+            Text {
+                text: root.modelsExpanded ? "Hide" : "Show"
+                color: theme ? theme.accent : "#7aa2f7"
+                font.family: fontFamily
+                font.pixelSize: captionSize
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.modelsExpanded = !root.modelsExpanded
             }
         }
 
-        // Empty state for loaded models
-        EmptyState {
-            type: "no-models-loaded"
-            theme: theme
-            visible: !root.adapter?.loadedModels || root.adapter.loadedModels.length === 0
-        }
-
-        // Available models (expandable)
         Column {
-            id: availableColumn
-            spacing: 4
-            property bool expanded: false
-
-            Row {
-                spacing: 8
-                Text {
-                    text: "Available Models"
-                    color: t_muted
-                    font.family: t_fontFamily
-                    font.pixelSize: t_fontSizeCaption
-                    font.weight: Font.Bold
-                }
-                // Expand/collapse indicator using Text with Unicode
-                Text {
-                    id: expandIcon
-                    text: availableColumn.expanded ? "▲" : "▼"
-                    color: t_muted
-                    font.family: t_fontFamily
-                    font.pixelSize: 10
-                    width: 16
-                    height: 16
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    Behavior on rotation { NumberAnimation { duration: 150 } }
-                    rotation: availableColumn.expanded ? 180 : 0
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: availableColumn.expanded = !availableColumn.expanded
-                }
-            }
-
-            Loader {
-                active: parent.expanded
-                sourceComponent: availableModelsList
-            }
-        }
-
-        Component {
-            id: availableModelsList
-            Column {
-                spacing: 4
-                visible: root.adapter?.availableModels && root.adapter.availableModels.length > 0
-
-                Repeater {
-                    model: root.adapter?.availableModels || []
-                    delegate: ModelRow {
-                        model: modelData
-                        isLoaded: false
-                        showAction: root.adapter?.id !== "vllm"
-                        actionText: "Load"
-                        theme: theme
-                        onAction: {
-                            if (action === "load" && root.onLoadModel) {
-                                if (root.checkVramForLoad(modelData)) return
-                                root.onLoadModel(root.adapter, modelData.id)
-                            }
+            width: parent.width
+            spacing: 6
+            visible: root.modelsExpanded
+            Repeater {
+                model: root.adapter ? root.adapter.availableModels : []
+                delegate: ModelRow {
+                    width: cardContent.width
+                    model: modelData
+                    isLoaded: false
+                    showAction: root.adapter && root.adapter.id !== "vllm" && root.adapter.state === "running"
+                    theme: root.theme
+                    onAction: function(modelId, action) {
+                        if (action === "load" && root.onLoadModel) {
+                            if (root.checkVramForLoad(modelData)) return
+                            return root.onLoadModel(root.adapter, modelId)
                         }
                     }
                 }
             }
-        }
-
-        // Empty state for available models
-        EmptyState {
-            type: "no-models-downloaded"
-            theme: theme
-            visible: (!root.adapter?.availableModels || root.adapter.availableModels.length === 0) && (root.adapter?.id !== "vllm" || (root.adapter?.availableModels && root.adapter.availableModels.length === 0))
+            Text {
+                visible: !root.adapter || !root.adapter.availableModels || root.adapter.availableModels.length === 0
+                text: root.adapter && root.adapter.state === "not-installed" ? "Runtime is not installed" : "No model inventory available"
+                color: muted
+                font.family: fontFamily
+                font.pixelSize: captionSize
+            }
         }
     }
 
-    // VRAM Warning ConfirmButton
     ConfirmButton {
-        id: vramConfirmButton
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 24, 360)
         visible: root._showVramWarning
         warningText: root._vramWarningText
-        confirmText: "Confirm"
-        theme: theme
+        confirmText: "Confirm VRAM risk"
+        theme: root.theme
         onConfirm: {
-            if (root._vramWarningAction) {
-                var action = root._vramWarningAction
-                root._vramWarningAction = null
-                root._vramWarningModel = null
-                root._showVramWarning = false
-                action()
-            }
+            var action = root._vramWarningAction
+            root._vramWarningAction = null
+            root._showVramWarning = false
+            if (action) action()
         }
     }
 
-    // Estimate VRAM needed for starting a runtime
     function estimateRuntimeVram() {
-        switch (root.adapter?.id) {
+        switch (root.adapter ? root.adapter.id : "") {
             case "ollama": return 1.5 * 1024 * 1024 * 1024
             case "lmstudio": return 1.0 * 1024 * 1024 * 1024
             case "vllm": return 2.0 * 1024 * 1024 * 1024
@@ -248,53 +225,40 @@ Item {
         }
     }
 
-    // Check VRAM before starting runtime
     function checkVramForStart() {
-        if (!root.gpuMemory || !root.config) return false
-        var freeVram = root.gpuMemory.freeVramBytes
-        var threshold = root.config.config.ui.vram_warning_threshold_percent || 80
-        var maxAllowed = freeVram * threshold / 100
+        if (!root.gpuMemory || !root.config || root.gpuMemory.totalVramBytes <= 0) return false
+        var free = root.gpuMemory.freeVramBytes
+        var threshold = Number(root.config.config.ui.vram_warning_threshold_percent || 80)
         var estimated = root.estimateRuntimeVram()
-
-        if (estimated > maxAllowed) {
-            root.showVramWarning(estimated, "start")
+        if (estimated > free * threshold / 100) {
+            root.showVramWarning(estimated, "start", null)
             return true
         }
         return false
     }
 
-    // Check VRAM before loading model
     function checkVramForLoad(model) {
-        if (!root.gpuMemory || !root.config) return false
-        var freeVram = root.gpuMemory.freeVramBytes
-        var threshold = root.config.config.ui.vram_warning_threshold_percent || 80
-        var maxAllowed = freeVram * threshold / 100
-        var estimated = model.sizeBytes || root.estimateRuntimeVram()
-
-        if (estimated > maxAllowed) {
+        if (!root.gpuMemory || !root.config || root.gpuMemory.totalVramBytes <= 0) return false
+        var free = root.gpuMemory.freeVramBytes
+        var threshold = Number(root.config.config.ui.vram_warning_threshold_percent || 80)
+        // Disk model size is not a reliable estimate of VRAM allocation.
+        var estimated = root.estimateRuntimeVram()
+        if (estimated > free * threshold / 100) {
             root.showVramWarning(estimated, "load", model)
             return true
         }
         return false
     }
 
-    function showVramWarning(estimatedBytes, actionType, model) {
-        var usedGB = (root.gpuMemory.usedVramBytes / (1024*1024*1024)).toFixed(1)
-        var totalGB = (root.gpuMemory.totalVramBytes / (1024*1024*1024)).toFixed(1)
-        var neededGB = (estimatedBytes / (1024*1024*1024)).toFixed(1)
-        var freeGB = (root.gpuMemory.freeVramBytes / (1024*1024*1024)).toFixed(1)
-
-        var actionText = actionType === "start" ? "start " + root.adapter.name : "load " + (model?.name || "model")
-        root._vramWarningText = "This will likely exceed available VRAM (" + usedGB + " / " + totalGB + " GB used, ~" + neededGB + " GB needed for " + actionText + ")"
-
+    function showVramWarning(estimated, type, model) {
+        var usedGB = (root.gpuMemory.usedVramBytes / 1073741824).toFixed(1)
+        var totalGB = (root.gpuMemory.totalVramBytes / 1073741824).toFixed(1)
+        var neededGB = (estimated / 1073741824).toFixed(1)
+        root._vramWarningText = "GPU memory: " + usedGB + " / " + totalGB + " GB. Estimated runtime allocation: about " + neededGB + " GB. Continue?"
         root._vramWarningAction = function() {
-            if (actionType === "start") {
-                if (root.onStart) root.onStart(root.adapter)
-            } else {
-                if (root.onLoadModel) root.onLoadModel(root.adapter, model.id)
-            }
+            if (type === "start" && root.onStart) root.onStart(root.adapter)
+            else if (type === "load" && root.onLoadModel && model) root.onLoadModel(root.adapter, model.id)
         }
-        root._vramWarningModel = model
         root._showVramWarning = true
     }
 }

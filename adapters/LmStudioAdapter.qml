@@ -19,93 +19,67 @@ RuntimeAdapterBase {
     function refresh() {
         if (root.busy) return Promise.resolve()
         root.busy = true
-        root.setState("stopped")
+        var endpoint = root.config && root.config.config && root.config.config.lmstudio
+            ? root.config.config.lmstudio.endpoint : "http://localhost:1234"
+        var cli = root.config && root.config.config && root.config.config.lmstudio
+            ? (root.config.config.lmstudio.cli_path || root.cliPath) : root.cliPath
+        root.endpoint = endpoint
+        root.port = parseInt(endpoint.split(":").pop()) || 1234
+        root.lastError = ""
 
-        // Run lms ls --json via shell
-        return new Promise(function(resolveLs) {
-            var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { command: []; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { resolveLs(text) } } }', root)
-            if (proc) {
-                proc.command = ["sh", "-c", cliPath + " ls --json"]
-                proc.running = true
-            }
-        })
-        .then(function(lsText) {
-            try {
-                var lsData = JSON.parse(lsText)
-                root.availableModels = (lsData || []).map(function(m) {
+        // /v1/models is the authoritative server-health check. An installed
+        // LM Studio app with its server stopped must not show stale model data.
+        return root.httpGet(endpoint + "/v1/models")
+            .then(function(response) {
+                var models = response && Array.isArray(response.data) ? response.data
+                    : (response && Array.isArray(response.models) ? response.models : [])
+                root.loadedModels = models.map(function(m) {
                     return {
-                        id: m.modelKey || m.name,
-                        name: m.displayName || m.modelKey || m.name,
-                        sizeBytes: m.sizeBytes || 0,
-                        sizeHuman: m.sizeBytes ? root.formatSize(m.sizeBytes) : "unknown",
-                        quantization: m.quantization?.name || null,
-                        parameterCount: m.paramsString || null,
-                        contextLength: null,
-                        sourceRuntime: "lmstudio",
-                        isLoaded: false
-                    }
-                })
-            } catch (e) {
-                root.availableModels = []
-            }
-
-            // Get loaded models from lms ps --json
-            return new Promise(function(resolvePs) {
-                var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { command: []; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { resolvePs(text) } } }', root)
-                if (proc) {
-                    proc.command = ["sh", "-c", cliPath + " ps --json"]
-                    proc.running = true
-                }
-            })
-        })
-        .then(function(psText) {
-            try {
-                var psData = JSON.parse(psText)
-                root.loadedModels = (psData || []).map(function(m) {
-                    return {
-                        id: m.modelKey || m.name,
-                        name: m.modelKey || m.name,
-                        sizeBytes: m.sizeBytes || 0,
-                        sizeHuman: m.sizeBytes ? root.formatSize(m.sizeBytes) : "unknown",
-                        vramUsageBytes: m.vramUsage || 0,
-                        vramUsageHuman: m.vramUsage ? root.formatSize(m.vramUsage) : null,
-                        contextLength: m.contextLength || null,
+                        id: m.id || m.name,
+                        name: m.id || m.name,
+                        sizeBytes: null,
+                        sizeHuman: "n/a",
+                        vramUsageBytes: null,
+                        vramUsageHuman: null,
+                        contextLength: m.context_length || null,
                         autoUnloadAt: null,
                         sourceRuntime: "lmstudio",
                         isLoaded: true
                     }
                 })
-            } catch (e) {
-                root.loadedModels = []
-            }
-
-            // Check server endpoint for running state
-            return root.httpGet(root.config.config.lmstudio.endpoint + "/v1/models")
-        })
-        .then(function(modelsData) {
-            root.installed = true
-            root.endpoint = root.config.config.lmstudio.endpoint
-            root.port = 1234
-            root.version = "unknown"
-
-            if (root.loadedModels.length > 0) {
-                root.setState("running")
-            } else {
-                root.httpGet(root.config.config.lmstudio.endpoint + "/v1/models")
-                    .then(function() { root.setState("running") })
-                    .catch(function() { root.setState("stopped") })
-            }
-            root.busy = false
-        })
-        .catch(function(err) {
-            root.busy = false
-            if (err.message.includes("Connection refused") || err.message.includes("Failed to connect")) {
+                root.availableModels = root.loadedModels.slice(0)
                 root.installed = true
-                root.setState("stopped")
-            } else {
+                root.version = response && response.version ? response.version : null
+                root.setState("running")
+                root.busy = false
+            })
+            .catch(function(apiError) {
+                return root.checkExecutable(cli).then(function(found) {
+                    if (!found) return root.checkExecutable("lms")
+                    return true
+                }).then(function(found) {
+                    root.clearRuntimeData()
+                    root.installed = found
+                    root.version = null
+                    if (found) {
+                        root.endpoint = endpoint
+                        root.port = parseInt(endpoint.split(":").pop()) || 1234
+                        root.setState("stopped")
+                        root.lastError = "LM Studio server is not responding"
+                    } else {
+                        root.endpoint = null
+                        root.port = 0
+                        root.setState("not-installed")
+                        root.lastError = ""
+                    }
+                    root.busy = false
+                })
+            })
+            .catch(function(err) {
+                root.clearRuntimeData()
+                root.busy = false
                 root.setState("error", err.message)
-            }
-        })
+            })
     }
 
     function start() {

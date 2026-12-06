@@ -65,32 +65,10 @@ RuntimeAdapterBase {
                 root.installed = true
                 root.version = response && response.version ? response.version : null
                 root.setState("running")
-                return root.runCli("ls --json").then(function(raw) {
-                    try {
-                        var inventory = JSON.parse(raw || "[]")
-                        if (!Array.isArray(inventory) && inventory && Array.isArray(inventory.models))
-                            inventory = inventory.models
-                        if (Array.isArray(inventory)) {
-                            root.availableModels = inventory.map(function(m) {
-                                var size = m.sizeBytes !== undefined && m.sizeBytes !== null ? Number(m.sizeBytes) : null
-                                return {
-                                    id: m.modelKey || m.name,
-                                    name: m.displayName || m.modelKey || m.name,
-                                    sizeBytes: size,
-                                    sizeHuman: root.formatSize(size),
-                                    quantization: m.quantization ? (m.quantization.name || m.quantization) : null,
-                                    parameterCount: m.paramsString || null,
-                                    contextLength: null,
-                                    sourceRuntime: "lmstudio",
-                                    isLoaded: root.loadedModels.some(function(loaded) { return loaded.id === (m.modelKey || m.name) })
-                                }
-                            })
-                        }
-                    } catch (e) {
-                        console.warn("LM Studio: could not parse lms ls --json:", e)
-                    }
-                    root.busy = false
-                })
+                // Do not invoke the lms CLI during polling: lms commands can
+                // wake the LM Studio desktop app when it is closed.
+                root.availableModels = root.loadedModels.slice(0)
+                root.busy = false
             })
             .catch(function(apiError) {
                 return root.checkExecutable(cli).then(function(found) {
@@ -105,23 +83,11 @@ RuntimeAdapterBase {
                         root.port = parseInt(endpoint.split(":").pop()) || 1234
                         root.setState("stopped")
                         root.lastError = "LM Studio server is not responding"
-                        return root.runCli("ls --json").then(function(raw) {
-                            try {
-                                var inventory = JSON.parse(raw || "[]")
-                                if (!Array.isArray(inventory) && inventory && Array.isArray(inventory.models)) inventory = inventory.models
-                                if (Array.isArray(inventory)) {
-                                    root.availableModels = inventory.map(function(m) {
-                                        var size = m.sizeBytes !== undefined && m.sizeBytes !== null ? Number(m.sizeBytes) : null
-                                        return { id: m.modelKey || m.name, name: m.displayName || m.modelKey || m.name,
-                                            displayId: m.modelKey || m.name, sizeBytes: size, sizeHuman: root.formatSize(size),
-                                            modifiedAt: m.modifiedAt || m.updatedAt || null,
-                                            quantization: m.quantization ? (m.quantization.name || m.quantization) : null,
-                                            parameterCount: m.paramsString || null, sourceRuntime: "lmstudio", isLoaded: false }
-                                    })
-                                }
-                            } catch (e) { console.warn("LM Studio: could not parse offline model inventory:", e) }
-                            root.busy = false
-                        })
+                        // Never call lms ls while the server is offline.
+                        // LM Studio's CLI can launch the desktop app automatically.
+                        root.availableModels = []
+                        root.lastError = "LM Studio server is offline. Open it manually to inspect models."
+                        root.busy = false
                     } else {
                         root.endpoint = null
                         root.port = 0
@@ -212,23 +178,25 @@ RuntimeAdapterBase {
         })
     }
 
-    function loadModel(name) {
+    function runModelCli(action, name) {
         if (root.busy || root.state !== "running") return Promise.resolve()
         root.busy = true
-        var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
-        var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
-        return root.runProcess(["sh", "-lc", executable + " load " + root.shellQuote(name)])
-            .then(function() { root.busy = false; return root.refresh() })
-            .catch(function(err) { root.busy = false; root.lastError = err.message; throw err })
+        // Verify the server is still up before invoking lms. The CLI may
+        // automatically launch LM Studio if no instance is running.
+        return root.httpGet(root.endpoint + "/v1/models").then(function() {
+            var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
+            var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
+            return root.runProcess(["sh", "-lc", executable + " " + action + " " + root.shellQuote(name)])
+        }).then(function() {
+            root.busy = false
+            return root.refresh()
+        }).catch(function(err) {
+            root.busy = false
+            root.lastError = err.message
+            throw err
+        })
     }
 
-    function unloadModel(name) {
-        if (root.busy || root.state !== "running") return Promise.resolve()
-        root.busy = true
-        var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
-        var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
-        return root.runProcess(["sh", "-lc", executable + " unload " + root.shellQuote(name)])
-            .then(function() { root.busy = false; return root.refresh() })
-            .catch(function(err) { root.busy = false; root.lastError = err.message; throw err })
-    }
+    function loadModel(name) { return root.runModelCli("load", name) }
+    function unloadModel(name) { return root.runModelCli("unload", name) }
 }

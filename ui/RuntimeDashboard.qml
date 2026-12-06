@@ -24,8 +24,9 @@ Item {
     readonly property int radius: theme ? theme.radius : 9
 
     width: parent ? parent.width : 380
-    implicitHeight: contentColumn.implicitHeight + 24
-    height: implicitHeight
+    implicitHeight: 420
+    height: 420
+    clip: true
 
     function visibleAdapters() {
         if (!root.adapters) return []
@@ -96,10 +97,18 @@ Item {
         radius: root.radius
     }
 
-    Column {
-        id: contentColumn
+    Flickable {
+        id: dashboardScroll
         anchors.fill: parent
         anchors.margins: 12
+        clip: true
+        contentWidth: width
+        contentHeight: contentColumn.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+
+    Column {
+        id: contentColumn
+        width: dashboardScroll.width
         spacing: 12
 
         Row {
@@ -337,5 +346,6 @@ Item {
             font.family: fontFamily
             font.pixelSize: captionSize
         }
+    }
     }
 }

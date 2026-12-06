@@ -8,8 +8,7 @@ Item {
     property var onLoadModel: null
     property var onUnloadModel: null
     property var onDeleteModel: null
-    property var onStartRuntime: null
-    property var onStopRuntime: null
+    property string selectedRuntimeId: ""
 
     readonly property color surface: theme ? theme.surface : "#13141c"
     readonly property color background: theme ? theme.background : "#1a1b26"
@@ -31,20 +30,30 @@ Item {
     function visibleAdapters() {
         if (!root.adapters) return []
         return root.adapters.filter(function(adapter) {
-            return adapter && adapter.state !== "not-installed"
+            return adapter && adapter.installed && adapter.state !== "not-installed"
         })
     }
 
+    function currentAdapter() {
+        var list = root.visibleAdapters()
+        if (list.length === 0) return null
+        for (var i = 0; i < list.length; i++)
+            if (list[i].id === root.selectedRuntimeId) return list[i]
+        return list[0]
+    }
+
+    function selectRuntime(adapter) {
+        if (adapter) root.selectedRuntimeId = adapter.id
+    }
+
     function rowsFor(adapter) {
-        var inventory = adapter && adapter.availableModels ? adapter.availableModels : []
-        var loaded = adapter && adapter.loadedModels ? adapter.loadedModels : []
+        if (!adapter) return []
+        var inventory = adapter.availableModels || []
+        var loaded = adapter.loadedModels || []
         return inventory.map(function(model) {
             var active = null
             for (var i = 0; i < loaded.length; i++) {
-                if (String(loaded[i].id) === String(model.id)) {
-                    active = loaded[i]
-                    break
-                }
+                if (String(loaded[i].id) === String(model.id)) { active = loaded[i]; break }
             }
             var size = active && active.sizeBytes !== null && active.sizeBytes !== undefined
                 ? Number(active.sizeBytes) : (model.sizeBytes !== null && model.sizeBytes !== undefined ? Number(model.sizeBytes) : null)
@@ -52,17 +61,12 @@ Item {
                 ? Number(active.vramUsageBytes) : null
             var gpuPercent = size > 0 && vram !== null ? Math.max(0, Math.min(100, vram / size * 100)) : null
             return {
-                id: model.id,
-                displayId: model.displayId || model.digest || model.id,
-                name: model.name,
-                sizeHuman: model.sizeHuman || "n/a",
-                sizeBytes: size,
+                id: model.id, displayId: model.displayId || model.digest || model.id,
+                name: model.name, sizeHuman: model.sizeHuman || "n/a",
                 modifiedAt: model.modifiedAt || model.modified_at || null,
                 loaded: active !== null,
                 vramUsageHuman: active ? (active.vramUsageHuman || "n/a") : null,
-                gpuPercent: gpuPercent,
-                ramPercent: gpuPercent !== null ? 100 - gpuPercent : null,
-                contextLength: active ? active.contextLength : null
+                gpuPercent: gpuPercent, ramPercent: gpuPercent !== null ? 100 - gpuPercent : null
             }
         }).concat(loaded.filter(function(active) {
             return !inventory.some(function(model) { return String(model.id) === String(active.id) })
@@ -70,29 +74,28 @@ Item {
             var size = active.sizeBytes !== null && active.sizeBytes !== undefined ? Number(active.sizeBytes) : null
             var vram = active.vramUsageBytes !== null && active.vramUsageBytes !== undefined ? Number(active.vramUsageBytes) : null
             var gpuPercent = size > 0 && vram !== null ? Math.max(0, Math.min(100, vram / size * 100)) : null
-            return { id: active.id, displayId: active.displayId || active.id, name: active.name, sizeHuman: active.sizeHuman || "n/a", sizeBytes: size,
-                modifiedAt: null, loaded: true, vramUsageHuman: active.vramUsageHuman || "n/a",
-                gpuPercent: gpuPercent, ramPercent: gpuPercent !== null ? 100 - gpuPercent : null,
-                contextLength: active.contextLength }
+            return { id: active.id, displayId: active.displayId || active.id, name: active.name,
+                sizeHuman: active.sizeHuman || "n/a", modifiedAt: null, loaded: true,
+                vramUsageHuman: active.vramUsageHuman || "n/a", gpuPercent: gpuPercent,
+                ramPercent: gpuPercent !== null ? 100 - gpuPercent : null }
         }))
     }
 
     function formatBytes(value) {
         if (value === null || value === undefined || !isFinite(Number(value))) return "n/a"
-        var size = Number(value) / 1073741824
-        return size.toFixed(1) + " GB"
+        return (Number(value) / 1073741824).toFixed(1) + " GB"
     }
 
     function shortDate(value) {
         if (!value) return "—"
         var date = new Date(value)
-        return isNaN(date.getTime()) ? "—" : Qt.formatDateTime(date, "dd MMM")
+        return isNaN(date.getTime()) ? String(value) : Qt.formatDateTime(date, "dd MMM")
     }
 
     Rectangle {
         anchors.fill: parent
-        color: surface
-        border.color: borderColor
+        color: root.surface
+        border.color: root.borderColor
         border.width: 1
         radius: root.radius
     }
@@ -106,184 +109,217 @@ Item {
         contentHeight: contentColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
 
-    Column {
-        id: contentColumn
-        width: dashboardScroll.width
-        spacing: 12
+        Column {
+            id: contentColumn
+            width: dashboardScroll.width
+            spacing: 10
 
-        Row {
-            width: parent.width
-            spacing: 8
+            Row {
+                width: parent.width
+                spacing: 8
+                Column {
+                    width: parent.width - statusSummary.width - 8
+                    spacing: 3
+                    Text {
+                        text: "LOCAL LLM RUNNERS"
+                        color: root.foreground
+                        font.family: root.fontFamily
+                        font.pixelSize: root.titleSize
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: "Installed runtimes · local model inventory"
+                        color: root.muted
+                        font.family: root.fontFamily
+                        font.pixelSize: root.captionSize
+                    }
+                }
+                Text {
+                    id: statusSummary
+                    text: root.visibleAdapters().filter(function(a) { return a.state === "running" }).length
+                        + " / " + root.visibleAdapters().length + " online"
+                    color: root.accent
+                    font.family: root.fontFamily
+                    font.pixelSize: root.captionSize
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Runner tabs: green means API is reachable; red means installed but offline/error.
+            Row {
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: root.visibleAdapters()
+                    delegate: Rectangle {
+                        required property var modelData
+                        property var runtime: modelData
+                        width: Math.max(84, (contentColumn.width - (root.visibleAdapters().length - 1) * 6) / Math.max(1, root.visibleAdapters().length))
+                        height: 34
+                        radius: 6
+                        color: root.currentAdapter() && root.currentAdapter().id === runtime.id
+                            ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16) : root.background
+                        border.width: root.currentAdapter() && root.currentAdapter().id === runtime.id ? 1 : 0
+                        border.color: root.accent
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Rectangle {
+                                width: 7; height: 7; radius: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: runtime.state === "running" ? "#9ece6a" : "#f7768e"
+                            }
+                            Text {
+                                text: runtime.name
+                                color: root.foreground
+                                font.family: root.fontFamily
+                                font.pixelSize: root.captionSize
+                                font.weight: Font.DemiBold
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.selectRuntime(runtime)
+                        }
+                    }
+                }
+            }
+
+            Rectangle { width: parent.width; height: 1; color: root.borderColor; opacity: 0.8 }
+
+            // Only the selected runner's inventory is shown.
             Column {
-                width: parent.width - statusSummary.width - 8
-                spacing: 3
-                Text {
-                    text: "LOCAL LLM RUNNERS"
-                    color: foreground
-                    font.family: fontFamily
-                    font.pixelSize: titleSize
-                    font.weight: Font.DemiBold
-                }
-                Text {
-                    text: "Installed runtimes · local model inventory"
-                    color: muted
-                    font.family: fontFamily
-                    font.pixelSize: captionSize
-                }
-            }
-            Text {
-                id: statusSummary
-                text: root.visibleAdapters().filter(function(a) { return a.state === "running" }).length
-                    + " / " + root.visibleAdapters().length + " online"
-                color: accent
-                font.family: fontFamily
-                font.pixelSize: captionSize
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
-
-        Rectangle { width: parent.width; height: 1; color: borderColor; opacity: 0.8 }
-
-        Repeater {
-            model: root.visibleAdapters()
-            delegate: Column {
-                id: runtimeBlock
-                required property var modelData
-                width: contentColumn.width
-                spacing: 7
-                property var runtime: modelData
+                id: selectedSection
+                width: parent.width
+                spacing: 8
+                property var runtime: root.currentAdapter()
 
                 Row {
                     width: parent.width
-                    spacing: 8
+                    spacing: 6
                     Rectangle {
                         width: 7; height: 7; radius: 4
-                        color: runtime.state === "running" ? "#9ece6a" : runtime.state === "error" ? "#f7768e" : muted
                         anchors.verticalCenter: parent.verticalCenter
+                        color: selectedSection.runtime && selectedSection.runtime.state === "running" ? "#9ece6a" : "#f7768e"
                     }
                     Text {
-                        text: runtime.name
-                        color: foreground
-                        font.family: fontFamily
-                        font.pixelSize: bodySize
+                        text: selectedSection.runtime ? selectedSection.runtime.name : "No runtime detected"
+                        color: root.foreground
+                        font.family: root.fontFamily
+                        font.pixelSize: root.bodySize
                         font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
-                        text: runtime.state === "running" ? "ONLINE" : runtime.state === "starting" ? "STARTING" : runtime.state === "stopping" ? "STOPPING" : runtime.state === "error" ? "ERROR" : "OFFLINE"
-                        color: runtime.state === "running" ? "#9ece6a" : muted
-                        font.family: fontFamily
-                        font.pixelSize: captionSize
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Item { width: Math.max(0, parent.width - 230); height: 1 }
-                    Text {
-                        text: runtime.version ? "v" + runtime.version : ""
-                        color: muted
-                        font.family: fontFamily
-                        font.pixelSize: captionSize
-                        anchors.verticalCenter: parent.verticalCenter
+                        text: selectedSection.runtime
+                            ? (selectedSection.runtime.state === "running" ? "ACTIVE" : "OFFLINE")
+                            : ""
+                        color: selectedSection.runtime && selectedSection.runtime.state === "running" ? "#9ece6a" : "#f7768e"
+                        font.family: root.fontFamily
+                        font.pixelSize: root.captionSize
                     }
                 }
 
                 Row {
                     width: parent.width
                     spacing: 4
-                    Text { width: parent.width * 0.36; text: "NAME"; color: muted; font.family: fontFamily; font.pixelSize: 9; font.bold: true }
-                    Text { width: parent.width * 0.20; text: "ID"; color: muted; font.family: fontFamily; font.pixelSize: 9; font.bold: true }
-                    Text { width: parent.width * 0.12; text: "SIZE"; color: muted; font.family: fontFamily; font.pixelSize: 9; font.bold: true }
-                    Text { width: parent.width * 0.12; text: "MODIFIED"; color: muted; font.family: fontFamily; font.pixelSize: 9; font.bold: true }
-                    Text { width: parent.width * 0.16; text: "ACTIONS"; color: muted; font.family: fontFamily; font.pixelSize: 9; font.bold: true }
+                    Text { width: parent.width * 0.35; text: "NAME"; color: root.muted; font.family: root.fontFamily; font.pixelSize: 9; font.bold: true }
+                    Text { width: parent.width * 0.19; text: "ID"; color: root.muted; font.family: root.fontFamily; font.pixelSize: 9; font.bold: true }
+                    Text { width: parent.width * 0.12; text: "SIZE"; color: root.muted; font.family: root.fontFamily; font.pixelSize: 9; font.bold: true }
+                    Text { width: parent.width * 0.15; text: "MODIFIED"; color: root.muted; font.family: root.fontFamily; font.pixelSize: 9; font.bold: true }
+                    Text { width: parent.width * 0.16; text: "ACTIONS"; color: root.muted; font.family: root.fontFamily; font.pixelSize: 9; font.bold: true }
                 }
 
                 Repeater {
-                    model: root.rowsFor(runtime)
+                    model: selectedSection.runtime ? root.rowsFor(selectedSection.runtime) : []
                     delegate: Item {
-                        id: modelLine
                         required property var modelData
-                        width: runtimeBlock.width
-                        height: 58
                         property var entry: modelData
+                        width: selectedSection.width
+                        height: entry.loaded ? 54 : 38
 
                         Rectangle {
                             anchors.fill: parent
-                            color: entry.loaded ? Qt.rgba(accent.r, accent.g, accent.b, 0.07) : background
                             radius: 5
-                            border.color: entry.loaded ? accent : borderColor
+                            color: entry.loaded ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07) : root.background
+                            border.color: entry.loaded ? root.accent : root.borderColor
                             border.width: 1
                         }
                         Column {
                             anchors.fill: parent
-                            anchors.margins: 6
-                            spacing: 4
+                            anchors.margins: 5
+                            spacing: 3
                             Row {
                                 width: parent.width
                                 spacing: 4
                                 Text {
-                                    width: parent.width * 0.36
+                                    width: parent.width * 0.35
                                     text: entry.name || "Unknown model"
-                                    color: foreground
-                                    font.family: fontFamily
-                                    font.pixelSize: captionSize
+                                    color: root.foreground
+                                    font.family: root.fontFamily
+                                    font.pixelSize: root.captionSize
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideMiddle
                                 }
                                 Text {
-                                    width: parent.width * 0.20
+                                    width: parent.width * 0.19
                                     text: entry.displayId || entry.id || "—"
-                                    color: muted
-                                    font.family: fontFamily
+                                    color: root.muted
+                                    font.family: root.fontFamily
                                     font.pixelSize: 9
                                     elide: Text.ElideMiddle
                                 }
-                                Text { width: parent.width * 0.12; text: entry.sizeHuman || "n/a"; color: muted; font.family: fontFamily; font.pixelSize: 9 }
-                                Text { width: parent.width * 0.12; text: root.shortDate(entry.modifiedAt); color: muted; font.family: fontFamily; font.pixelSize: 9 }
+                                Text { width: parent.width * 0.12; text: entry.sizeHuman || "n/a"; color: root.muted; font.family: root.fontFamily; font.pixelSize: 9 }
+                                Text { width: parent.width * 0.15; text: root.shortDate(entry.modifiedAt); color: root.muted; font.family: root.fontFamily; font.pixelSize: 9 }
                                 Row {
                                     width: parent.width * 0.16
-                                    spacing: 3
+                                    spacing: 8
                                     Text {
                                         text: entry.loaded ? "■" : "▶"
-                                        color: entry.loaded ? "#e0af68" : "#9ece6a"
-                                        font.pixelSize: 12
+                                        color: entry.loaded ? "#f7768e" : "#9ece6a"
+                                        font.pixelSize: 14
+                                        anchors.verticalCenter: parent.verticalCenter
                                         MouseArea {
                                             anchors.fill: parent
-                                            enabled: runtime.state === "running"
+                                            enabled: selectedSection.runtime && selectedSection.runtime.state === "running"
                                             onClicked: {
                                                 if (entry.loaded) {
-                                                    if (root.onUnloadModel) root.onUnloadModel(runtime, entry.id)
-                                                } else if (root.onLoadModel) root.onLoadModel(runtime, entry.id)
+                                                    if (root.onUnloadModel) root.onUnloadModel(selectedSection.runtime, entry.id)
+                                                } else if (root.onLoadModel) root.onLoadModel(selectedSection.runtime, entry.id)
                                             }
                                         }
                                     }
                                     Text {
                                         text: "×"
-                                        color: runtime.id === "lmstudio" ? muted : "#f7768e"
+                                        color: selectedSection.runtime && selectedSection.runtime.id === "lmstudio" ? root.muted : "#f7768e"
                                         font.pixelSize: 15
                                         anchors.verticalCenter: parent.verticalCenter
                                         MouseArea {
                                             anchors.fill: parent
-                                            enabled: runtime.id !== "lmstudio" && runtime.state === "running"
-                                            onClicked: if (runtime.id !== "lmstudio" && root.onDeleteModel) root.onDeleteModel(runtime, entry.id)
+                                            enabled: selectedSection.runtime && selectedSection.runtime.id !== "lmstudio"
+                                                && selectedSection.runtime.state === "running"
+                                            onClicked: if (root.onDeleteModel) root.onDeleteModel(selectedSection.runtime, entry.id)
                                         }
                                     }
                                 }
                             }
                             Row {
                                 width: parent.width
-                                spacing: 8
                                 visible: entry.loaded
+                                spacing: 8
                                 Text {
                                     text: entry.gpuPercent !== null
-                                        ? Math.round(entry.gpuPercent) + "% GPU  /  " + Math.round(entry.ramPercent) + "% RAM"
+                                        ? Math.round(entry.gpuPercent) + "% GPU / " + Math.round(entry.ramPercent) + "% RAM"
                                         : "GPU / RAM split unavailable"
-                                    color: muted
-                                    font.family: fontFamily
+                                    color: root.muted
+                                    font.family: root.fontFamily
                                     font.pixelSize: 9
                                 }
                                 Text {
                                     text: "VRAM " + (entry.vramUsageHuman || "n/a")
-                                    color: muted
-                                    font.family: fontFamily
+                                    color: root.muted
+                                    font.family: root.fontFamily
                                     font.pixelSize: 9
                                 }
                             }
@@ -292,60 +328,42 @@ Item {
                 }
 
                 Text {
-                    visible: root.rowsFor(runtime).length === 0
-                    text: runtime.state === "running" ? "No local models found" : "Runtime is offline · start it to inspect loaded models"
-                    color: muted
-                    font.family: fontFamily
-                    font.pixelSize: captionSize
+                    visible: selectedSection.runtime && root.rowsFor(selectedSection.runtime).length === 0
+                    text: selectedSection.runtime && selectedSection.runtime.state === "running"
+                        ? "No models reported by this runner"
+                        : "Runner is installed but offline. Open it manually to inspect and manage models."
+                    color: root.muted
+                    font.family: root.fontFamily
+                    font.pixelSize: root.captionSize
+                    wrapMode: Text.Wrap
                 }
 
-                Row {
-                    width: parent.width
-                    spacing: 6
-                    Text {
-                        text: runtime.state === "running" ? "Stop runtime" : "Start runtime"
-                        color: accent
-                        font.family: fontFamily
-                        font.pixelSize: captionSize
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                if (runtime.state === "running") {
-                                    if (root.onStopRuntime) root.onStopRuntime(runtime)
-                                } else if (root.onStartRuntime) root.onStartRuntime(runtime)
-                            }
-                        }
-                    }
-                    Text {
-                        visible: !!runtime.lastError
-                        text: runtime.lastError
-                        color: "#f7768e"
-                        font.family: fontFamily
-                        font.pixelSize: 9
-                        elide: Text.ElideRight
-                    }
+                Text {
+                    visible: !!(selectedSection.runtime && selectedSection.runtime.lastError
+                        && selectedSection.runtime.state === "error")
+                    text: selectedSection.runtime ? selectedSection.runtime.lastError : ""
+                    color: "#f7768e"
+                    font.family: root.fontFamily
+                    font.pixelSize: 9
+                    wrapMode: Text.Wrap
                 }
+            }
 
-                Rectangle { width: parent.width; height: 1; color: borderColor; opacity: 0.55 }
+            Rectangle { width: parent.width; height: 1; color: root.borderColor; opacity: 0.55 }
+
+            Text {
+                visible: root.gpuMemory && root.gpuMemory.totalVramBytes > 0
+                text: "GPU MEMORY  " + root.formatBytes(root.gpuMemory.usedVramBytes) + " / " + root.formatBytes(root.gpuMemory.totalVramBytes)
+                color: root.muted
+                font.family: root.fontFamily
+                font.pixelSize: root.captionSize
             }
         }
-
-        Text {
-            visible: root.visibleAdapters().length === 0
-            width: parent.width
-            text: "No local LLM runtimes detected"
-            color: muted
-            font.family: fontFamily
-            font.pixelSize: bodySize
-        }
-
-        Text {
-            visible: root.gpuMemory && root.gpuMemory.totalVramBytes > 0
-            text: "GPU MEMORY  " + root.formatBytes(root.gpuMemory.usedVramBytes) + " / " + root.formatBytes(root.gpuMemory.totalVramBytes)
-            color: muted
-            font.family: fontFamily
-            font.pixelSize: captionSize
-        }
     }
+
+    onAdaptersChanged: {
+        var list = root.visibleAdapters()
+        if (list.length > 0 && !list.some(function(a) { return a.id === root.selectedRuntimeId }))
+            root.selectedRuntimeId = list[0].id
     }
 }

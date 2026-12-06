@@ -23,6 +23,7 @@ RuntimeAdapterBase {
             ? root.config.config.lmstudio.endpoint : "http://localhost:1234"
         var cli = root.config && root.config.config && root.config.config.lmstudio
             ? (root.config.config.lmstudio.cli_path || root.cliPath) : root.cliPath
+        root.cliPath = cli
         root.endpoint = endpoint
         root.port = parseInt(endpoint.split(":").pop()) || 1234
         root.lastError = ""

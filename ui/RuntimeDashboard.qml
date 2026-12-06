@@ -278,15 +278,22 @@ Item {
                                 Row {
                                     width: parent.width * 0.16
                                     spacing: 8
-                                    Text {
-                                        text: entry.loaded ? "■" : "▶"
-                                        color: entry.loaded ? root.urgent : root.success
-                                        font.pixelSize: 14
-                                        anchors.verticalCenter: parent.verticalCenter
+                                    Item {
+                                        width: 28
+                                        height: 26
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: entry.loaded ? "■" : "▶"
+                                            color: entry.loaded ? root.urgent : root.success
+                                            font.pixelSize: entry.loaded ? 13 : 14
+                                            font.bold: true
+                                        }
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                            enabled: selectedSection.runtime && selectedSection.runtime.state === "running"
+                                            enabled: selectedSection.runtime
+                                                && selectedSection.runtime.state === "running"
+                                                && !selectedSection.runtime.actionBusy
                                             onClicked: {
                                                 if (entry.loaded) {
                                                     if (root.onUnloadModel) root.onUnloadModel(selectedSection.runtime, entry.id)

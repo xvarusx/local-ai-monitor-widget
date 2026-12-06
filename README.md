@@ -5,7 +5,8 @@ A standalone Quickshell desktop widget for managing local AI runtimes (Ollama, v
 ## Features
 
 - **Runtime Status**: View Ollama, vLLM, LM Studio status (not installed / stopped / starting / running / stopping / error) with endpoint, port, version
-- **Model Management**: Load/unload models on Ollama and LM Studio; see loaded models with VRAM usage, context length, auto-unload timeout
+- **Unified Model Dashboard**: One card groups all detected local runtimes and lists each local model with ID, size, modification date, and model actions
+- **Model Management**: Run/stop local models and delete Ollama models; loaded Ollama models show the GPU/RAM split when telemetry is available
 - **Available Models**: Browse downloaded models per runtime with size, quantization, parameter count
 - **GPU Monitoring**: Live VRAM usage (used/total/temperature) at top, updates every 2s
 - **VRAM Warnings**: Two-click confirmation before starting/loading when free VRAM is low (configurable threshold)
@@ -183,3 +184,11 @@ Each HTTP request has its own process and completion callbacks, so simultaneous 
 ## License
 
 MIT
+
+## Unified Runtime Dashboard
+
+All installed runtimes are displayed inside one shared card rather than separate runtime cards. A runtime detected as **not installed** is omitted; an installed but stopped runtime remains visible so its local model inventory can still be inspected when its CLI exposes that inventory.
+
+Each model row contains its name, short model identifier, disk size, modification date (when the runtime reports it), and actions. For Ollama, the loaded-model row derives the GPU share from `size_vram / size`; the remaining share is shown as system RAM. This is the split of the model's reported loaded size, not a percentage of total system RAM or total GPU memory. If a runtime does not expose trustworthy per-model allocation values, the dashboard reports the split as unavailable.
+
+LM Studio's documented `lms` CLI supports listing, loading, and unloading models, but does not document a model-delete command. Its delete affordance is therefore disabled rather than invoking an unsafe filesystem deletion. See the [LM Studio CLI documentation](https://lmstudio.ai/docs/cli) and [model listing documentation](https://lmstudio.ai/docs/cli/local-models/ls).

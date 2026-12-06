@@ -92,6 +92,7 @@ RuntimeAdapterBase {
                     if (found) {
                         root.endpoint = endpoint
                         root.port = parseInt(endpoint.split(":").pop()) || 11434
+                        return root.refreshCliInventory().then(function() { root.busy = false })
                     } else {
                         root.endpoint = null
                         root.port = 0
@@ -104,6 +105,32 @@ RuntimeAdapterBase {
                 root.busy = false
                 root.setState("error", err.message)
             })
+    }
+
+    function refreshCliInventory() {
+        return new Promise(function(resolve) {
+            var qml = 'import QtQuick; import Quickshell.Io; Process { id: p; property string output: ""; property var done: null; stdout: StdioCollector { waitForEnd: true; onStreamFinished: p.output = text }; onExited: function(code) { var cb = p.done; if (cb) cb(code === 0 ? p.output : ""); Qt.callLater(function() { p.destroy() }) } }'
+            var proc = Qt.createQmlObject(qml, root)
+            if (!proc) { resolve(); return }
+            proc.done = function(raw) {
+                var lines = String(raw || "").split("\\n")
+                var inventory = []
+                for (var i = 1; i < lines.length; i++) {
+                    var match = lines[i].trim().match(/^(\\S+)\\s+(\\S+)\\s+([0-9.]+\\s+[KMGT]B)\\s+(.+)$/i)
+                    if (!match) continue
+                    var amount = Number(match[3].split(/\\s+/)[0])
+                    var unit = match[3].split(/\\s+/)[1].toUpperCase()
+                    var multiplier = unit === "KB" ? 1024 : unit === "MB" ? 1048576 : unit === "GB" ? 1073741824 : unit === "TB" ? 1099511627776 : 1
+                    var bytes = amount * multiplier
+                    inventory.push({ id: match[1], name: match[1], displayId: match[2], sizeBytes: bytes,
+                        sizeHuman: root.formatSize(bytes), modifiedAt: match[4], sourceRuntime: "ollama", isLoaded: false })
+                }
+                root.availableModels = inventory
+                resolve()
+            }
+            proc.command = ["ollama", "list"]
+            proc.running = true
+        })
     }
 
     function start() {

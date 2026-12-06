@@ -74,16 +74,6 @@ Scope {
                 width: cardScroll.width
                 spacing: theme.spacingMd
 
-            // VRAM Bar at top
-            VramBar {
-                id: vramBar
-                width: parent.width
-                usedVram: gpuMemory.usedVramBytes
-                totalVram: gpuMemory.totalVramBytes
-                temperature: gpuMemory.temperatureC
-                theme: theme
-            }
-
             RuntimeDashboard {
                 id: runtimeDashboard
                 width: parent.width
@@ -154,6 +144,13 @@ Scope {
     function unloadModel(adapter, modelId) {
         return adapter.unloadModel(modelId).catch(function(err) {
             showToast("Failed to unload model: " + err.message, "error")
+        })
+    }
+
+    function deleteModel(adapter, modelId) {
+        if (!adapter || typeof adapter.deleteModel !== "function") return Promise.resolve()
+        return adapter.deleteModel(modelId).catch(function(err) {
+            showToast("Failed to delete model: " + err.message, "error")
         })
     }
 

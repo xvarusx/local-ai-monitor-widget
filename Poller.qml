@@ -35,7 +35,7 @@ Item {
     function refreshAll() {
         for (var i = 0; i < root.adapters.length; i++) {
             (function(adapter) {
-                if (!adapter || typeof adapter.refresh !== "function" || root.inFlight[adapter.id]) return
+                if (!adapter || typeof adapter.refresh !== "function" || root.inFlight[adapter.id] || adapter.actionBusy) return
                 var next = Object.assign({}, root.inFlight)
                 next[adapter.id] = true
                 root.inFlight = next

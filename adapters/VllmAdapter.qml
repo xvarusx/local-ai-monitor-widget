@@ -19,22 +19,30 @@ RuntimeAdapterBase {
     function refresh() {
         if (root.busy) return Promise.resolve()
         root.busy = true
-        root.setState("not-installed")
+        var profiles = root.config && root.config.config && root.config.config.vllm
+            ? (root.config.config.vllm.profiles || []) : []
+        root.lastError = ""
+        root.clearRuntimeData()
+        root.version = null
 
-        var profiles = root.config.config.vllm.profiles || []
         if (profiles.length === 0) {
-            root.installed = false
-            root.busy = false
-            return Promise.resolve()
+            return root.checkExecutable("vllm").then(function(found) {
+                root.installed = found
+                root.setState(found ? "stopped" : "not-installed")
+                root.busy = false
+            }).catch(function() {
+                root.installed = false
+                root.setState("not-installed")
+                root.busy = false
+            })
         }
 
-        root.installed = true
-
+        // Keep configured profiles separate from live model telemetry.
         root.availableModels = profiles.map(function(profile) {
             return {
                 id: profile.name,
                 name: profile.name,
-                sizeBytes: 0,
+                sizeBytes: null,
                 sizeHuman: "profile",
                 quantization: null,
                 parameterCount: null,
@@ -44,45 +52,65 @@ RuntimeAdapterBase {
             }
         })
 
-        var checks = []
-        for (var i = 0; i < profiles.length; i++) {
-            var profile = profiles[i]
-            checks.push(
-                root.httpGet("http://localhost:" + profile.port + "/health")
-                    .then(function(data) {
-                        root.currentProfile = profile.name
-                        root.endpoint = "http://localhost:" + profile.port
-                        root.port = profile.port
-                        root.setState("running")
-                        root.loadedModels = [{
-                            id: profile.name,
-                            name: profile.name,
-                            sizeBytes: 0,
-                            sizeHuman: "profile",
-                            vramUsageBytes: 0,
-                            contextLength: null,
-                            sourceRuntime: "vllm",
-                            isLoaded: true
-                        }]
-                    })
-                    .catch(function() {})
-            )
-        }
+        var probes = profiles.map(function(profile) {
+            return root.httpGet("http://127.0.0.1:" + Number(profile.port) + "/health")
+                .then(function() {
+                    return root.httpGet("http://127.0.0.1:" + Number(profile.port) + "/v1/models")
+                        .then(function(modelResponse) {
+                            var models = modelResponse && Array.isArray(modelResponse.data) ? modelResponse.data : []
+                            return { profile: profile, models: models }
+                        })
+                        .catch(function() { return { profile: profile, models: [] } })
+                })
+                .catch(function() { return null })
+        })
 
-        return Promise.all(checks)
-            .then(function() {
-                if (root.state !== "running") {
-                    root.setState("stopped")
-                    root.currentProfile = null
-                    root.endpoint = null
-                    root.port = 0
-                    root.loadedModels = []
-                }
+        return Promise.all(probes).then(function(results) {
+            var active = null
+            for (var i = 0; i < results.length; i++) {
+                if (results[i]) { active = results[i]; break }
+            }
+            if (active) {
+                root.installed = true
+                root.currentProfile = active.profile.name
+                root.endpoint = "http://127.0.0.1:" + Number(active.profile.port)
+                root.port = Number(active.profile.port)
+                root.loadedModels = active.models.map(function(model) {
+                    return {
+                        id: model.id || model.root || active.profile.name,
+                        name: model.id || model.root || active.profile.name,
+                        sizeBytes: null,
+                        sizeHuman: "n/a",
+                        vramUsageBytes: null,
+                        vramUsageHuman: null,
+                        contextLength: model.max_model_len || null,
+                        sourceRuntime: "vllm",
+                        isLoaded: true
+                    }
+                })
+                root.setState("running")
+                root.busy = false
+                return
+            }
+
+            var checks = profiles.map(function(profile) {
+                return root.checkExecutable(profile.command)
+            })
+            return Promise.all(checks).then(function(installedChecks) {
+                var found = installedChecks.some(function(value) { return value })
+                root.installed = found
+                root.currentProfile = profiles.length ? profiles[0].name : null
+                root.endpoint = found && profiles.length ? "http://127.0.0.1:" + Number(profiles[0].port) : null
+                root.port = found && profiles.length ? Number(profiles[0].port) : 0
+                root.availableModels = found ? root.availableModels : []
+                root.setState(found ? "stopped" : "not-installed")
                 root.busy = false
             })
-            .catch(function() {
-                root.busy = false
-            })
+        }).catch(function(err) {
+            root.clearRuntimeData()
+            root.busy = false
+            root.setState("error", err.message)
+        })
     }
 
     function start() {

@@ -1,66 +1,58 @@
 import QtQuick
 
-// Poller: manages refresh cadence for adapters (2-3s open, 10s closed)
-
+// Poller: refreshes only registered adapters and prevents overlapping polls.
 Item {
     id: root
     visible: false
     width: 0
     height: 0
 
-    // Injected config
     property var config
-
     property bool cardOpen: false
     property var adapters: []
-
-    property Timer openTimer: Timer {
-        interval: config ? config.config.ui.poll_interval_open_ms : 2500
-        repeat: true
-        running: root.cardOpen
-        onTriggered: root.refreshAll()
-    }
-
-    property Timer closedTimer: Timer {
-        interval: config ? config.config.ui.poll_interval_closed_ms : 10000
-        repeat: true
-        running: !root.cardOpen
-        onTriggered: root.refreshAll()
-    }
-
     property var inFlight: ({})
+
+    Timer {
+        id: pollTimer
+        interval: root.cardOpen
+            ? (root.config && root.config.config ? root.config.config.ui.poll_interval_open_ms : 2500)
+            : (root.config && root.config.config ? root.config.config.ui.poll_interval_closed_ms : 10000)
+        repeat: true
+        running: true
+        onTriggered: root.refreshAll()
+    }
 
     function setCardOpen(open) {
         root.cardOpen = open
-        openTimer.running = open
-        closedTimer.running = !open
         if (open) root.refreshAll()
     }
 
     function registerAdapter(adapter) {
-        if (root.adapters.indexOf(adapter) === -1) {
-            root.adapters.push(adapter)
-        }
+        if (adapter && root.adapters.indexOf(adapter) === -1)
+            root.adapters = root.adapters.concat([adapter])
     }
 
     function refreshAll() {
         for (var i = 0; i < root.adapters.length; i++) {
-            var adapter = root.adapters[i]
-            if (adapter && typeof adapter.refresh === "function" && !root.inFlight[adapter.id]) {
-                root.inFlight[adapter.id] = true
-                var promise = adapter.refresh()
-                if (promise && typeof promise.then === "function") {
-                    promise.then(function() { root.inFlight[adapter.id] = false })
-                    promise.catch(function() { root.inFlight[adapter.id] = false })
-                } else {
-                    root.inFlight[adapter.id] = false
+            (function(adapter) {
+                if (!adapter || typeof adapter.refresh !== "function" || root.inFlight[adapter.id]) return
+                var next = Object.assign({}, root.inFlight)
+                next[adapter.id] = true
+                root.inFlight = next
+                var finish = function() {
+                    var updated = Object.assign({}, root.inFlight)
+                    updated[adapter.id] = false
+                    root.inFlight = updated
                 }
-            }
+                try {
+                    var request = adapter.refresh()
+                    if (request && typeof request.finally === "function") request.finally(finish)
+                    else finish()
+                } catch (error) {
+                    finish()
+                    console.warn("Poller: refresh failed for " + adapter.id + ":", error)
+                }
+            })(root.adapters[i])
         }
-    }
-
-    function updateIntervals(openMs, closedMs) {
-        openTimer.interval = openMs
-        closedTimer.interval = closedMs
     }
 }

@@ -1,4 +1,4 @@
-// RuntimeAdapterBase.qml - Abstract base for runtime adapters
+// RuntimeAdapterBase.qml - shared runtime state and isolated HTTP requests
 import QtQuick
 import Quickshell.Io
 
@@ -8,11 +8,9 @@ Item {
     width: 0
     height: 0
 
-    // Immutable identity - MUST be overridden by concrete adapters
     readonly property string id: "base"
     readonly property string name: "Base Runtime"
 
-    // Reactive state
     property bool installed: false
     property string state: "not-installed"
     property var endpoint: null
@@ -22,95 +20,73 @@ Item {
     property var availableModels: []
     property bool busy: false
     property string lastError: ""
-
-    // Config reference (injected)
     property var config
 
-    property var _pendingResolve: null
-    property var _pendingReject: null
-
-    // Helper: human-readable size
     function formatSize(bytes) {
-        if (!bytes || bytes === 0) return "0 B"
+        if (bytes === null || bytes === undefined || !isFinite(Number(bytes)) || Number(bytes) < 0) return "unknown"
+        var size = Number(bytes)
+        if (size === 0) return "0 B"
         var units = ["B", "KB", "MB", "GB", "TB"]
         var i = 0
-        var size = bytes
-        while (size >= 1024 && i < units.length - 1) {
-            size /= 1024
-            i++
-        }
+        while (size >= 1024 && i < units.length - 1) { size /= 1024; i++ }
         return size.toFixed(i === 0 ? 0 : 1) + " " + units[i]
     }
 
-    // Helper: format timestamp to relative time
-    function formatAutoUnload(isoString) {
-        if (!isoString) return null
-        var target = new Date(isoString).getTime()
-        var now = Date.now()
-        var diff = target - now
-        if (diff <= 0) return "expired"
-        var minutes = Math.floor(diff / 60000)
-        var hours = Math.floor(minutes / 60)
-        if (hours > 0) return hours + "h " + (minutes % 60) + "m"
-        return minutes + "m"
+    function shellQuote(value) {
+        return "'" + String(value).replace(/'/g, "'\\''") + "'"
     }
 
-    // Abstract methods - MUST be overridden
-    function refresh() {
-        console.warn("RuntimeAdapterBase.refresh() not implemented for " + root.id)
-    }
-
-    function start() {
-        console.warn("RuntimeAdapterBase.start() not implemented for " + root.id)
-    }
-
-    function stop() {
-        console.warn("RuntimeAdapterBase.stop() not implemented for " + root.id)
-    }
-
-    function loadModel(name) {
-        console.warn("RuntimeAdapterBase.loadModel() not implemented for " + root.id)
-    }
-
-    function unloadModel(name) {
-        console.warn("RuntimeAdapterBase.unloadModel() not implemented for " + root.id)
-    }
-
-    // Create a curl process dynamically
-    function createCurlProcess(cmdArgs) {
-        var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { command: []; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { if (root._pendingResolve) root._pendingResolve(JSON.parse(text)) } catch (e) { if (root._pendingReject) root._pendingReject(new Error("Invalid JSON: " + e.message)) } }; stderr: StdioCollector { waitForEnd: true; onStreamFinished: { if (text && text.length > 0 && root._pendingReject) root._pendingReject(new Error("curl stderr: " + text)) } } }', root)
-        if (proc) {
-            proc.command = cmdArgs
-            return proc
-        }
-        return null
-    }
-
-    // Common HTTP helper using Process + curl
-    function httpGet(url, timeoutMs) {
-        var t = timeoutMs || (config ? config.config.ui.http_timeout_ms : 1500) || 1500
-        return new Promise(function(resolve, reject) {
-            root._pendingResolve = resolve
-            root._pendingReject = reject
-            var proc = createCurlProcess(["curl", "-s", "-m", String(t / 1000).toFixed(1), url])
-            if (proc) proc.running = true
+    // Detect a local executable independently from API availability. A runtime
+    // can be installed but stopped, or its API can be running from another host.
+    function checkExecutable(command) {
+        if (!command) return Promise.resolve(false)
+        return new Promise(function(resolve) {
+            var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { id: p; property var done: null; onExited: function(code) { var cb = p.done; if (cb) cb(code === 0); Qt.callLater(function() { p.destroy() }) } }', root)
+            if (!proc) { resolve(false); return }
+            proc.done = resolve
+            var value = String(command)
+            var check = value.indexOf("~/") === 0 ? "test -x \"$HOME/" + value.slice(2) + "\"" : "command -v " + root.shellQuote(value) + " >/dev/null 2>&1 || test -x " + root.shellQuote(value)
+            proc.command = ["sh", "-lc", check]
+            proc.running = true
         })
     }
 
-    function httpPost(url, data, timeoutMs) {
-        var t = timeoutMs || (config ? config.config.ui.http_timeout_ms : 1500) || 1500
+    // Every request owns its Process and callbacks. This avoids the old shared
+    // _pendingResolve/_pendingReject race when multiple requests overlap.
+    function httpRequest(method, url, data, timeoutMs) {
+        var timeout = timeoutMs || (root.config && root.config.config && root.config.config.ui ? root.config.config.ui.http_timeout_ms : 2500) || 2500
         return new Promise(function(resolve, reject) {
-            root._pendingResolve = resolve
-            root._pendingReject = reject
-            var proc = createCurlProcess(["curl", "-s", "-m", String(t / 1000).toFixed(1), "-X", "POST", "-H", "Content-Type: application/json", "-d", data, url])
-            if (proc) proc.running = true
+            var qml = 'import QtQuick; import Quickshell.Io; Process { id: p; property string output: ""; property string errors: ""; property var done: null; property var fail: null; stdout: StdioCollector { waitForEnd: true; onStreamFinished: p.output = text }; stderr: StdioCollector { waitForEnd: true; onStreamFinished: p.errors = text }; onExited: function(code) { var ok = code === 0; var body = p.output; var err = p.errors; var yes = p.done; var no = p.fail; if (ok) { if (body && body.length) { try { body = JSON.parse(body) } catch (e) {} } else body = {}; if (yes) yes(body) } else { if (no) no(new Error(err || "HTTP request failed (curl exit " + code + ")")) } Qt.callLater(function() { p.destroy() }) } }'
+            var proc = Qt.createQmlObject(qml, root)
+            if (!proc) { reject(new Error("Could not create HTTP process")); return }
+            proc.done = resolve
+            proc.fail = reject
+            var args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), url]
+            if (method === "POST") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "POST", "-H", "Content-Type: application/json", "-d", data || "{}", url]
+            proc.command = args
+            proc.running = true
         })
     }
 
-    // State transition helpers
+    function httpGet(url, timeoutMs) { return root.httpRequest("GET", url, "", timeoutMs) }
+    function httpPost(url, data, timeoutMs) { return root.httpRequest("POST", url, data, timeoutMs) }
+
+    function clearRuntimeData() {
+        root.endpoint = null
+        root.port = 0
+        root.version = null
+        root.loadedModels = []
+        root.availableModels = []
+    }
+
     function setState(newState, errorMsg) {
         root.state = newState
-        if (errorMsg) root.lastError = errorMsg
-        else if (newState !== "error") root.lastError = null
+        root.lastError = errorMsg || ""
     }
+
+    function refresh() { console.warn("refresh() not implemented for " + root.id); return Promise.resolve() }
+    function start() { console.warn("start() not implemented for " + root.id); return Promise.reject(new Error("Not implemented")) }
+    function stop() { console.warn("stop() not implemented for " + root.id); return Promise.reject(new Error("Not implemented")) }
+    function loadModel(name) { console.warn("loadModel() not implemented for " + root.id); return Promise.reject(new Error("Not implemented")) }
+    function unloadModel(name) { console.warn("unloadModel() not implemented for " + root.id); return Promise.reject(new Error("Not implemented")) }
 }

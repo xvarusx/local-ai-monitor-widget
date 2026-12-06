@@ -21,6 +21,12 @@ Scope {
     LmStudioAdapter { id: lmstudioAdapter; config: config; processRegistry: processRegistry }
     VllmAdapter { id: vllmAdapter; config: config; processRegistry: processRegistry }
 
+    Component.onCompleted: {
+        poller.registerAdapter(ollamaAdapter)
+        poller.registerAdapter(lmstudioAdapter)
+        poller.registerAdapter(vllmAdapter)
+    }
+
     property bool themeReady: theme.ready
 
     PanelWindow {
@@ -53,11 +59,20 @@ Scope {
         focusable: false
         visible: settings.selectedScreen !== null && themeReady
 
-        // Main card content
-        Column {
-            id: cardColumn
+        // Scrollable content keeps all runtime cards reachable on smaller screens.
+        Flickable {
+            id: cardScroll
             anchors.fill: parent
-            spacing: theme.spacingMd
+            anchors.margins: 10
+            contentWidth: width
+            contentHeight: cardColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: cardColumn
+                width: cardScroll.width
+                spacing: theme.spacingMd
 
             // VRAM Bar at top
             VramBar {
@@ -77,10 +92,10 @@ Scope {
                 gpuMemory: gpuMemory
                 config: config
                 theme: theme
-                onStart: function(ad) { startRuntime(ad) }
-                onStop: function(ad) { stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { unloadModel(ad, modelId) }
+                onStart: function(ad) { return startRuntime(ad) }
+                onStop: function(ad) { return stopRuntime(ad) }
+                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
+                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
             }
 
             RuntimeSection {
@@ -90,10 +105,10 @@ Scope {
                 gpuMemory: gpuMemory
                 config: config
                 theme: theme
-                onStart: function(ad) { startRuntime(ad) }
-                onStop: function(ad) { stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { unloadModel(ad, modelId) }
+                onStart: function(ad) { return startRuntime(ad) }
+                onStop: function(ad) { return stopRuntime(ad) }
+                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
+                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
             }
 
             RuntimeSection {
@@ -103,10 +118,11 @@ Scope {
                 gpuMemory: gpuMemory
                 config: config
                 theme: theme
-                onStart: function(ad) { startRuntime(ad) }
-                onStop: function(ad) { stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { unloadModel(ad, modelId) }
+                onStart: function(ad) { return startRuntime(ad) }
+                onStop: function(ad) { return stopRuntime(ad) }
+                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
+                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
+            }
             }
         }
     }
@@ -145,25 +161,25 @@ Scope {
     }
 
     function startRuntime(adapter) {
-        adapter.start().catch(function(err) {
+        return adapter.start().catch(function(err) {
             showToast("Failed to start " + adapter.name + ": " + err.message, "error")
         })
     }
 
     function stopRuntime(adapter) {
-        adapter.stop().catch(function(err) {
+        return adapter.stop().catch(function(err) {
             showToast("Failed to stop " + adapter.name + ": " + err.message, "error")
         })
     }
 
     function loadModel(adapter, modelId) {
-        adapter.loadModel(modelId).catch(function(err) {
+        return adapter.loadModel(modelId).catch(function(err) {
             showToast("Failed to load model: " + err.message, "error")
         })
     }
 
     function unloadModel(adapter, modelId) {
-        adapter.unloadModel(modelId).catch(function(err) {
+        return adapter.unloadModel(modelId).catch(function(err) {
             showToast("Failed to unload model: " + err.message, "error")
         })
     }

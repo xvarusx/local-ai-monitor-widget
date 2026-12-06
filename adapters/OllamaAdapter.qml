@@ -17,70 +17,79 @@ RuntimeAdapterBase {
     function refresh() {
         if (root.busy) return Promise.resolve()
         root.busy = true
-        root.setState("stopped")
+        var endpoint = root.config && root.config.config && root.config.config.ollama
+            ? root.config.config.ollama.endpoint : "http://localhost:11434"
+        root.endpoint = endpoint
+        root.port = parseInt(endpoint.split(":").pop()) || 11434
+        root.lastError = ""
 
-        return new Promise(function(resolve) {
-            root.httpGet(root.config.config.ollama.endpoint + "/api/version")
-                .then(function(versionData) {
-                    root.installed = true
-                    root.version = versionData.version || "unknown"
-                    root.endpoint = root.config.config.ollama.endpoint
-                    root.port = parseInt(root.endpoint.split(":").pop()) || 11434
-
-                    return root.httpGet(root.endpoint + "/api/ps")
-                })
-                .then(function(psData) {
-                    root.loadedModels = (psData.models || []).map(function(m) {
-                        return {
-                            id: m.name,
-                            name: m.name,
-                            sizeBytes: m.size || 0,
-                            sizeHuman: root.formatSize(m.size || 0),
-                            vramUsageBytes: m.size_vram || 0,
-                            vramUsageHuman: m.size_vram ? root.formatSize(m.size_vram) : null,
-                            contextLength: m.context_length || null,
-                            autoUnloadAt: m.expires_at || null,
-                            sourceRuntime: "ollama",
-                            isLoaded: true
-                        }
-                    })
-
-                    return root.httpGet(root.endpoint + "/api/tags")
-                })
-                .then(function(tagsData) {
-                    root.availableModels = (tagsData.models || []).map(function(m) {
-                        return {
-                            id: m.name,
-                            name: m.name,
-                            sizeBytes: m.size || 0,
-                            sizeHuman: root.formatSize(m.size || 0),
-                            quantization: m.details?.quantization_level || null,
-                            parameterCount: m.details?.parameter_size || null,
-                            contextLength: m.details?.context_length || null,
-                            sourceRuntime: "ollama",
-                            isLoaded: false
-                        }
-                    })
-
-                    if (root.loadedModels.length > 0) {
-                        root.setState("running")
-                    } else {
-                        root.setState("stopped")
+        return root.httpGet(endpoint + "/api/version")
+            .then(function(versionData) {
+                root.installed = true
+                root.version = versionData && versionData.version ? versionData.version : "unknown"
+                return root.httpGet(endpoint + "/api/ps")
+            })
+            .then(function(psData) {
+                var models = psData && Array.isArray(psData.models) ? psData.models : []
+                root.loadedModels = models.map(function(m) {
+                    var vram = m.size_vram !== undefined && m.size_vram !== null ? Number(m.size_vram) : null
+                    var size = m.size !== undefined && m.size !== null ? Number(m.size) : null
+                    return {
+                        id: m.name,
+                        name: m.name,
+                        sizeBytes: size,
+                        sizeHuman: root.formatSize(size),
+                        vramUsageBytes: vram,
+                        vramUsageHuman: vram !== null ? root.formatSize(vram) : null,
+                        contextLength: m.context_length || null,
+                        autoUnloadAt: m.expires_at || null,
+                        sourceRuntime: "ollama",
+                        isLoaded: true
                     }
-                    root.busy = false
-                    resolve()
                 })
-                .catch(function(err) {
-                    root.busy = false
-                    if (err.message.includes("Connection refused") || err.message.includes("Failed to connect")) {
-                        root.installed = true
-                        root.setState("stopped")
-                    } else {
-                        root.setState("error", err.message)
+                return root.httpGet(endpoint + "/api/tags")
+            })
+            .then(function(tagsData) {
+                var models = tagsData && Array.isArray(tagsData.models) ? tagsData.models : []
+                root.availableModels = models.map(function(m) {
+                    var size = m.size !== undefined && m.size !== null ? Number(m.size) : null
+                    return {
+                        id: m.name,
+                        name: m.name,
+                        sizeBytes: size,
+                        sizeHuman: root.formatSize(size),
+                        quantization: m.details ? (m.details.quantization_level || null) : null,
+                        parameterCount: m.details ? (m.details.parameter_size || null) : null,
+                        contextLength: null,
+                        sourceRuntime: "ollama",
+                        isLoaded: false
                     }
-                    resolve()
                 })
-        })
+                root.installed = true
+                root.setState("running")
+                root.busy = false
+            })
+            .catch(function(err) {
+                root.clearRuntimeData()
+                root.version = null
+                return root.checkExecutable("ollama").then(function(found) {
+                    root.installed = found
+                    root.setState(found ? "stopped" : "not-installed", found ? "" : "")
+                    if (found) {
+                        root.endpoint = endpoint
+                        root.port = parseInt(endpoint.split(":").pop()) || 11434
+                    } else {
+                        root.endpoint = null
+                        root.port = 0
+                    }
+                    if (found && err && err.message) root.lastError = "API unavailable: " + err.message
+                    root.busy = false
+                })
+            })
+            .catch(function(err) {
+                root.busy = false
+                root.setState("error", err.message)
+            })
     }
 
     function start() {

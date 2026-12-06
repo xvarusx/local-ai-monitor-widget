@@ -19,12 +19,10 @@ Scope {
     // Adapters
     OllamaAdapter { id: ollamaAdapter; config: config; processRegistry: processRegistry }
     LmStudioAdapter { id: lmstudioAdapter; config: config; processRegistry: processRegistry }
-    VllmAdapter { id: vllmAdapter; config: config; processRegistry: processRegistry }
 
     Component.onCompleted: {
         poller.registerAdapter(ollamaAdapter)
         poller.registerAdapter(lmstudioAdapter)
-        poller.registerAdapter(vllmAdapter)
     }
 
     property bool themeReady: theme.ready
@@ -78,7 +76,7 @@ Scope {
                 id: runtimeDashboard
                 width: parent.width
                 height: cardScroll.height
-                adapters: [ollamaAdapter, lmstudioAdapter, vllmAdapter]
+                adapters: [ollamaAdapter, lmstudioAdapter]
                 gpuMemory: gpuMemory
                 theme: theme
                 onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }

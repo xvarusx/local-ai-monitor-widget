@@ -28,6 +28,7 @@ Item {
     property string _vramWarningText: ""
     property bool _showVramWarning: false
 
+
     width: parent ? parent.width : 360
     implicitHeight: cardContent.implicitHeight + 24
     height: implicitHeight
@@ -184,7 +185,7 @@ Item {
                     width: cardContent.width
                     model: modelData
                     isLoaded: false
-                    showAction: root.adapter && root.adapter.id !== "vllm" && root.adapter.state === "running"
+                    showAction: root.adapter.state === "running"
                     theme: root.theme
                     onAction: function(modelId, action) {
                         if (action === "load" && root.onLoadModel) {
@@ -223,7 +224,6 @@ Item {
         switch (root.adapter ? root.adapter.id : "") {
             case "ollama": return 1.5 * 1024 * 1024 * 1024
             case "lmstudio": return 1.0 * 1024 * 1024 * 1024
-            case "vllm": return 2.0 * 1024 * 1024 * 1024
             default: return 1.5 * 1024 * 1024 * 1024
         }
     }

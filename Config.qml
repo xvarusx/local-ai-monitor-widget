@@ -34,7 +34,6 @@ Item {
         root.config = {
             ollama: { endpoint: "http://localhost:11434", start_command: "", stop_command: "" },
             lmstudio: { endpoint: "http://localhost:1234", cli_path: "~/.lmstudio/bin/lms" },
-            vllm: { profiles: [] },
             ui: { poll_interval_open_ms: 2500, poll_interval_closed_ms: 10000, http_timeout_ms: 1500, vram_warning_threshold_percent: 80, monospace_font: "monospace" }
         }
     }
@@ -53,7 +52,6 @@ Item {
             var merged = {
                 ollama: { endpoint: "http://localhost:11434", start_command: "", stop_command: "" },
                 lmstudio: { endpoint: "http://localhost:1234", cli_path: "~/.lmstudio/bin/lms" },
-                vllm: { profiles: [] },
                 ui: { poll_interval_open_ms: 2500, poll_interval_closed_ms: 10000, http_timeout_ms: 1500, vram_warning_threshold_percent: 80, monospace_font: "monospace" }
             }
             // Deep merge

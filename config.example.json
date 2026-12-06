@@ -8,19 +8,6 @@
     "endpoint": "http://localhost:1234",
     "cli_path": "~/.lmstudio/bin/lms"
   },
-  "vllm": {
-    "profiles": [
-      // Example profile (uncomment and customize):
-      // {
-      //   "name": "llama3-8b",
-      //   "command": "vllm",
-      //   "args": ["serve", "meta-llama/Llama-3-8B-Instruct", "--port", "8000"],
-      //   "port": 8000,
-      //   "env": {},
-      //   "working_dir": ""
-      // }
-    ]
-  },
   "ui": {
     "poll_interval_open_ms": 2500,
     "poll_interval_closed_ms": 10000,

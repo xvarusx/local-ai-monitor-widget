@@ -33,7 +33,6 @@
   "version-prefix": "v",
   "endpoint-label": "Endpoint",
   "runtime-ollama": "Ollama",
-  "runtime-vllm": "vLLM",
   "runtime-lmstudio": "LM Studio",
   "vram-label": "VRAM",
   "temperature-label": "Temp",

@@ -1,10 +1,10 @@
 # ai-card — AI Models Control Desktop Widget
 
-A standalone Quickshell desktop widget for managing local AI runtimes (Ollama, vLLM, LM Studio) with real-time GPU memory monitoring, VRAM exhaustion warnings, and seamless theme integration. Runs as a layer-shell surface at level 1 (Bottom) — above wallpaper, below windows.
+A standalone Quickshell desktop widget for managing local AI runtimes (Ollama, LM Studio) with real-time GPU memory monitoring, VRAM exhaustion warnings, and seamless theme integration. Runs as a layer-shell surface at level 1 (Bottom) — above wallpaper, below windows.
 
 ## Features
 
-- **Runtime Status**: View Ollama, vLLM, LM Studio status (not installed / stopped / starting / running / stopping / error) with endpoint, port, version
+- **Runtime Status**: View Ollama, LM Studio status (not installed / stopped / starting / running / stopping / error) with endpoint, port, version
 - **Unified Model Dashboard**: One card groups all detected local runtimes and lists each local model with ID, size, modification date, and model actions
 - **Model Management**: Run/stop local models and delete Ollama models; loaded Ollama models show the GPU/RAM split when telemetry is available
 - **Available Models**: Browse downloaded models per runtime with size, quantization, parameter count
@@ -59,11 +59,6 @@ Edit `~/.config/quickshell/ai-card/config.json`:
     "endpoint": "http://localhost:1234",
     "cli_path": "~/.lmstudio/bin/lms"
   },
-  "vllm": {
-    "profiles": [
-      // { "name": "llama3-8b", "command": "vllm", "args": ["serve", "meta-llama/Llama-3-8B-Instruct", "--port", "8000"], "port": 8000, "env": {}, "working_dir": "" }
-    ]
-  },
   "ui": {
     "poll_interval_open_ms": 2500,
     "poll_interval_closed_ms": 10000,
@@ -93,7 +88,7 @@ Edit `~/.config/quickshell/ai-card/config.json`:
 - At least one runtime:
   - **Ollama**: systemd service or user unit
   - **LM Studio**: `lms` CLI in `~/.lmstudio/bin/lms`
-  - **vLLM**: Installed via pipx/venv/Docker with launch profiles configured
+
 
 ## Autostart
 
@@ -125,7 +120,7 @@ qs -c 'import Quickshell; Quickshell.ipc("ai-card", "toggle")'
 | Rounding not updating | Run `hyprctl getoption decoration:rounding` manually |
 | Ollama not detected | Check `systemctl status ollama` and `curl localhost:11434/api/version` |
 | LM Studio server not starting | Run `lms server start` manually; check `~/.lmstudio/bin/lms` exists |
-| vLLM profile not working | Verify command works in terminal; check `systemd-run --user` unit logs |
+
 | VRAM warning never shows | Check `nvidia-smi` output; verify `config.ui.vram_warning_threshold_percent` |
 | Theme not updating | Ensure Theme.qml imports; singletons handle auto-update |
 
@@ -134,7 +129,7 @@ qs -c 'import Quickshell; Quickshell.ipc("ai-card", "toggle")'
 - **Layer**: Wayland layer-shell level 1 (Bottom) — above wallpaper, below windows
 - **Exclusive zone**: 0 (no reserved screen space)
 - **Focus**: None (clicks pass through)
-- **Adapters**: OllamaAdapter, LmStudioAdapter, VllmAdapter (shared RuntimeAdapterBase)
+- **Adapters**: OllamaAdapter, LmStudioAdapter (shared RuntimeAdapterBase)
 - **Services**: Poller (2.5s open / 10s closed), GpuMemory (long-lived nvidia-smi), ProcessRegistry, Config
 - **Theme**: Standalone Theme.qml (no Omarchy Commons dependency)
 - **Config**: Local settings.json + config.json + examples
@@ -145,7 +140,7 @@ The widget distinguishes **not installed**, **installed but stopped**, and **run
 
 - Ollama is considered running only when its `/api/version`, `/api/ps`, and `/api/tags` endpoints respond. If the API is unavailable, the local `ollama` executable is checked before reporting stopped vs. not installed.
 - LM Studio is considered running only when its OpenAI-compatible `/v1/models` endpoint responds. If it does not, the configured `lms` CLI path (or `lms` on PATH) is checked.
-- vLLM profiles are probed through `/health`; the widget then reads `/v1/models` for actual served model IDs. A configured profile alone is not treated as a running server.
+
 - When a runtime is missing or stopped, live model data is cleared rather than retaining stale values.
 - GPU memory is read from `nvidia-smi`. Byte counters use 64-bit QML `real` values to avoid signed 32-bit overflow.
 - Ollama VRAM usage is taken from the API's `size_vram` field. LM Studio and vLLM model VRAM are shown as unavailable when their queried endpoints do not provide a trustworthy value; the widget does not substitute model disk size or a guessed number.
@@ -158,14 +153,14 @@ Each HTTP request has its own process and completion callbacks, so simultaneous 
 2. Start Ollama with no model loaded; it should show **Online** and **No models currently loaded**.
 3. Load an Ollama model; confirm the loaded model's VRAM uses `size_vram`, not total model size.
 4. Start LM Studio's local server; confirm `/v1/models` controls its Online state. Stop the server and confirm the model list clears.
-5. Start a configured vLLM profile; confirm `/health` marks it Online even if `/health` returns an empty body, and served model names come from `/v1/models`.
+
 6. Check a GPU with more than 2 GiB of VRAM; used/total byte values must remain positive and must not wrap around. Without `nvidia-smi`, show **Unavailable**, not 0 GB.
 
 ## VRAM Warning Logic
 
 - Checks free VRAM before Start/Load actions
 - Threshold: `config.ui.vram_warning_threshold_percent` (default 80%) of free VRAM
-- Estimates: Ollama ~1.5GB, LM Studio ~1GB, vLLM ~2GB base + model size
+- Estimates: Ollama ~1.5GB, LM Studio ~1GB
 - Two-click confirmation required (warning → confirm)
 - Never suppressed — reappears on every attempt
 
@@ -174,7 +169,6 @@ Each HTTP request has its own process and completion callbacks, so simultaneous 
 - Only stops processes started by the card (tracked via `systemd-run --user` units)
 - Never kills by name pattern
 - Ollama/LM Studio: starts/stops via systemd user units
-- vLLM: starts via user-defined profiles with `systemd-run --user`
 - No silent sudo — uses polkit if elevation needed
 
 ## Migration History

@@ -75,7 +75,7 @@ Item {
         }))
     }
 
-    function shortDate(value) {
+    function formatBytes(value) {\n        if (value === null || value === undefined || !isFinite(Number(value))) return "n/a"\n        var size = Number(value) / 1073741824\n        return size.toFixed(1) + " GB"\n    }\n\n    function shortDate(value) {
         if (!value) return "—"
         var date = new Date(value)
         return isNaN(date.getTime()) ? "—" : Qt.formatDateTime(date, "dd MMM")
@@ -214,7 +214,7 @@ Item {
                                 }
                                 Text {
                                     width: parent.width * 0.20
-                                    text: entry.id || "—"
+                                    text: entry.displayId || entry.id || "—"
                                     color: muted
                                     font.family: fontFamily
                                     font.pixelSize: 9
@@ -323,7 +323,7 @@ Item {
 
         Text {
             visible: root.gpuMemory && root.gpuMemory.totalVramBytes > 0
-            text: "GPU MEMORY  " + root.gpuMemory.usedVramHuman + " / " + root.gpuMemory.totalVramHuman
+            text: "GPU MEMORY  " + root.formatBytes(root.gpuMemory.usedVramBytes) + " / " + root.formatBytes(root.gpuMemory.totalVramBytes)
             color: muted
             font.family: fontFamily
             font.pixelSize: captionSize

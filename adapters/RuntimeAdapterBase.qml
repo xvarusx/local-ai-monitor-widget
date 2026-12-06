@@ -62,14 +62,17 @@ Item {
             proc.done = resolve
             proc.fail = reject
             var args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), url]
-            if (method === "POST") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "POST", "-H", "Content-Type: application/json", "-d", data || "{}", url]\n            else if (method === "DELETE") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "DELETE", "-H", "Content-Type: application/json", "-d", data || "{}", url]
+            if (method === "POST") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "POST", "-H", "Content-Type: application/json", "-d", data || "{}", url]
+            else if (method === "DELETE") args = ["curl", "--silent", "--show-error", "--fail", "--max-time", String(Math.max(1, timeout / 1000)), "-X", "DELETE", "-H", "Content-Type: application/json", "-d", data || "{}", url]
             proc.command = args
             proc.running = true
         })
     }
 
     function httpGet(url, timeoutMs) { return root.httpRequest("GET", url, "", timeoutMs) }
-    function httpPost(url, data, timeoutMs) { return root.httpRequest("POST", url, data, timeoutMs) }\n    function httpDelete(url, data, timeoutMs) { return root.httpRequest("DELETE", url, data || "{}", timeoutMs) }\n    function deleteModel(name) { return Promise.reject(new Error("Delete is not supported for " + root.name)) }
+    function httpPost(url, data, timeoutMs) { return root.httpRequest("POST", url, data, timeoutMs) }
+    function httpDelete(url, data, timeoutMs) { return root.httpRequest("DELETE", url, data || "{}", timeoutMs) }
+    function deleteModel(name) { return Promise.reject(new Error("Delete is not supported for " + root.name)) }
 
     function clearRuntimeData() {
         root.endpoint = null

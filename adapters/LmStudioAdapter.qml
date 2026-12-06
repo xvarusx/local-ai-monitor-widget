@@ -216,8 +216,9 @@ RuntimeAdapterBase {
     }
 
     function runModelCli(action, name) {
-        if (root.busy || root.state !== "running") return Promise.resolve()
-        root.busy = true
+        if (root.actionBusy) return Promise.reject(new Error("A model action is already in progress"))
+        if (root.state !== "running") return Promise.reject(new Error("LM Studio is not running"))
+        root.actionBusy = true
         // Verify the server is still up before invoking lms. The CLI may
         // automatically launch LM Studio if no instance is running.
         return root.httpGet(root.endpoint + "/v1/models").then(function() {
@@ -225,10 +226,10 @@ RuntimeAdapterBase {
             var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
             return root.runProcess(["sh", "-lc", executable + " " + action + " " + root.shellQuote(name)])
         }).then(function() {
-            root.busy = false
+            root.actionBusy = false
             return root.refresh()
         }).catch(function(err) {
-            root.busy = false
+            root.actionBusy = false
             root.lastError = err.message
             throw err
         })

@@ -52,6 +52,7 @@ Item {
             var gpuPercent = size > 0 && vram !== null ? Math.max(0, Math.min(100, vram / size * 100)) : null
             return {
                 id: model.id,
+                displayId: model.displayId || model.digest || model.id,
                 name: model.name,
                 sizeHuman: model.sizeHuman || "n/a",
                 sizeBytes: size,
@@ -68,7 +69,7 @@ Item {
             var size = active.sizeBytes !== null && active.sizeBytes !== undefined ? Number(active.sizeBytes) : null
             var vram = active.vramUsageBytes !== null && active.vramUsageBytes !== undefined ? Number(active.vramUsageBytes) : null
             var gpuPercent = size > 0 && vram !== null ? Math.max(0, Math.min(100, vram / size * 100)) : null
-            return { id: active.id, name: active.name, sizeHuman: active.sizeHuman || "n/a", sizeBytes: size,
+            return { id: active.id, displayId: active.displayId || active.id, name: active.name, sizeHuman: active.sizeHuman || "n/a", sizeBytes: size,
                 modifiedAt: null, loaded: true, vramUsageHuman: active.vramUsageHuman || "n/a",
                 gpuPercent: gpuPercent, ramPercent: gpuPercent !== null ? 100 - gpuPercent : null,
                 contextLength: active.contextLength }

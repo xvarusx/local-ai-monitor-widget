@@ -39,6 +39,8 @@ RuntimeAdapterBase {
                     return {
                         id: m.name,
                         name: m.name,
+                        displayId: m.digest ? String(m.digest).slice(0, 12) : m.name,
+                        modifiedAt: m.modified_at || null,
                         sizeBytes: size,
                         sizeHuman: root.formatSize(size),
                         vramUsageBytes: vram,
@@ -58,6 +60,8 @@ RuntimeAdapterBase {
                     return {
                         id: m.name,
                         name: m.name,
+                        displayId: m.digest ? String(m.digest).slice(0, 12) : m.name,
+                        modifiedAt: m.modified_at || null,
                         sizeBytes: size,
                         sizeHuman: root.formatSize(size),
                         quantization: m.details ? (m.details.quantization_level || null) : null,

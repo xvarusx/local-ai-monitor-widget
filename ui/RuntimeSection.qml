@@ -37,7 +37,7 @@ Item {
         color: surface
         border.color: borderColor
         border.width: 1
-        radius: radius
+        radius: root.radius
     }
 
     Column {
@@ -146,24 +146,27 @@ Item {
 
         Rectangle { width: parent.width; height: 1; color: borderColor; opacity: 0.7 }
 
-        Row {
+        Item {
             width: parent.width
-            spacing: 8
-            Text {
-                text: "LOCAL MODELS"
-                color: muted
-                font.family: fontFamily
-                font.pixelSize: captionSize
-                font.weight: Font.Bold
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Item { width: 1; height: 1 }
-            Text {
-                text: root.modelsExpanded ? "Hide" : "Show"
-                color: theme ? theme.accent : "#7aa2f7"
-                font.family: fontFamily
-                font.pixelSize: captionSize
-                anchors.verticalCenter: parent.verticalCenter
+            height: 18
+            Row {
+                anchors.fill: parent
+                spacing: 8
+                Text {
+                    text: "LOCAL MODELS"
+                    color: muted
+                    font.family: fontFamily
+                    font.pixelSize: captionSize
+                    font.weight: Font.Bold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: root.modelsExpanded ? "Hide" : "Show"
+                    color: theme ? theme.accent : "#7aa2f7"
+                    font.family: fontFamily
+                    font.pixelSize: captionSize
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
             MouseArea {
                 anchors.fill: parent

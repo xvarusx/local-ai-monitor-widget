@@ -187,8 +187,8 @@ MIT
 
 ## Unified Runtime Dashboard
 
-All installed runtimes are displayed inside one shared card rather than separate runtime cards. A runtime detected as **not installed** is omitted; an installed but stopped runtime remains visible so its local model inventory can still be inspected when its CLI exposes that inventory.
+All installed runtimes are displayed as tabs inside one shared card. Each tab has a green status dot when its API is reachable and a red dot when the installed runtime is offline. Select a tab to view that runner's models. Runtime start/stop controls are intentionally not exposed in the panel; users manage runner processes themselves.
 
 Each model row contains its name, short model identifier, disk size, modification date (when the runtime reports it), and actions. For Ollama, the loaded-model row derives the GPU share from `size_vram / size`; the remaining share is shown as system RAM. This is the split of the model's reported loaded size, not a percentage of total system RAM or total GPU memory. If a runtime does not expose trustworthy per-model allocation values, the dashboard reports the split as unavailable.
 
-LM Studio's documented `lms` CLI supports listing, loading, and unloading models, but does not document a model-delete command. Its delete affordance is therefore disabled rather than invoking an unsafe filesystem deletion. See the [LM Studio CLI documentation](https://lmstudio.ai/docs/cli) and [model listing documentation](https://lmstudio.ai/docs/cli/local-models/ls).
+LM Studio's `lms` CLI can launch the desktop app automatically when invoked while it is closed. The dashboard therefore never invokes `lms ls` while the API is offline; it only queries the local model inventory after confirming that the server is already active. When offline, the tab remains visible with a manual-open message. LM Studio's documented CLI does not provide a model-delete command, so delete remains disabled. See the [LM Studio CLI documentation](https://lmstudio.ai/docs/cli) and [LM Studio headless/app behavior](https://lmstudio.ai/docs/app/basics/lmstudio-vs-llmster-vs-lms).

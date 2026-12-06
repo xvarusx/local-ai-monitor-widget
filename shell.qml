@@ -21,6 +21,12 @@ Scope {
     LmStudioAdapter { id: lmstudioAdapter; config: config; processRegistry: processRegistry }
     VllmAdapter { id: vllmAdapter; config: config; processRegistry: processRegistry }
 
+    Component.onCompleted: {
+        poller.registerAdapter(ollamaAdapter)
+        poller.registerAdapter(lmstudioAdapter)
+        poller.registerAdapter(vllmAdapter)
+    }
+
     property bool themeReady: theme.ready
 
     PanelWindow {

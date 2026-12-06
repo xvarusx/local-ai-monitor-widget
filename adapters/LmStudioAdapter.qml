@@ -21,14 +21,12 @@ RuntimeAdapterBase {
     function runCli(subcommand) {
         var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
         var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
-        return new Promise(function(resolve) {
-            var qml = 'import QtQuick; import Quickshell.Io; Process { id: p; property string output: ""; property var done: null; stdout: StdioCollector { waitForEnd: true; onStreamFinished: p.output = text }; onExited: function(code) { var cb = p.done; if (cb) cb(code === 0 ? p.output : ""); Qt.callLater(function() { p.destroy() }) } }'
-            var proc = Qt.createQmlObject(qml, root)
-            if (!proc) { resolve(""); return }
-            proc.done = resolve
-            proc.command = ["sh", "-lc", executable + " " + subcommand]
-            proc.running = true
-        })
+        return root.runProcess(["sh", "-lc", executable + " " + subcommand])
+            .then(function(result) { return result.stdout })
+            .catch(function(err) {
+                console.warn("LM Studio CLI failed:", err.message)
+                return ""
+            })
     }
 
     function refresh() {
@@ -217,44 +215,20 @@ RuntimeAdapterBase {
     function loadModel(name) {
         if (root.busy || root.state !== "running") return Promise.resolve()
         root.busy = true
-
-        return new Promise(function(resolve, reject) {
-            var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { command: []; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { resolve(text) } }; stderr: StdioCollector { waitForEnd: true; onStreamFinished: { if (text && text.length > 0) reject(new Error(text)) } } }', root)
-            if (proc) {
-                proc.command = ["sh", "-c", cliPath + " load " + name]
-                proc.running = true
-            }
-        })
-        .then(function() {
-            root.busy = false
-            return root.refresh()
-        })
-        .catch(function(err) {
-            root.busy = false
-            root.lastError = err.message
-            throw err
-        })
+        var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
+        var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
+        return root.runProcess(["sh", "-lc", executable + " load " + root.shellQuote(name)])
+            .then(function() { root.busy = false; return root.refresh() })
+            .catch(function(err) { root.busy = false; root.lastError = err.message; throw err })
     }
 
     function unloadModel(name) {
         if (root.busy || root.state !== "running") return Promise.resolve()
         root.busy = true
-
-        return new Promise(function(resolve, reject) {
-            var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process { command: []; stdout: StdioCollector { waitForEnd: true; onStreamFinished: { resolve(text) } }; stderr: StdioCollector { waitForEnd: true; onStreamFinished: { if (text && text.length > 0) reject(new Error(text)) } } }', root)
-            if (proc) {
-                proc.command = ["sh", "-c", cliPath + " unload " + name]
-                proc.running = true
-            }
-        })
-        .then(function() {
-            root.busy = false
-            return root.refresh()
-        })
-        .catch(function(err) {
-            root.busy = false
-            root.lastError = err.message
-            throw err
-        })
+        var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
+        var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
+        return root.runProcess(["sh", "-lc", executable + " unload " + root.shellQuote(name)])
+            .then(function() { root.busy = false; return root.refresh() })
+            .catch(function(err) { root.busy = false; root.lastError = err.message; throw err })
     }
 }

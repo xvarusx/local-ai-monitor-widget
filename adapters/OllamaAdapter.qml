@@ -224,34 +224,36 @@ RuntimeAdapterBase {
     }
 
     function loadModel(name) {
-        if (root.busy || root.state !== "running") return Promise.resolve()
-        root.busy = true
+        if (root.actionBusy) return Promise.reject(new Error("A model action is already in progress"))
+        if (root.state !== "running" || !root.endpoint) return Promise.reject(new Error("Ollama is not running"))
+        root.actionBusy = true
 
         var data = JSON.stringify({ model: name, prompt: "", stream: false, keep_alive: -1 })
         return root.httpPost(root.endpoint + "/api/generate", data)
             .then(function() {
-                root.busy = false
+                root.actionBusy = false
                 return root.refresh()
             })
             .catch(function(err) {
-                root.busy = false
+                root.actionBusy = false
                 root.lastError = err.message
                 throw err
             })
     }
 
     function unloadModel(name) {
-        if (root.busy || root.state !== "running") return Promise.resolve()
-        root.busy = true
+        if (root.actionBusy) return Promise.reject(new Error("A model action is already in progress"))
+        if (root.state !== "running" || !root.endpoint) return Promise.reject(new Error("Ollama is not running"))
+        root.actionBusy = true
 
         var data = JSON.stringify({ model: name, keep_alive: 0 })
         return root.httpPost(root.endpoint + "/api/generate", data)
             .then(function() {
-                root.busy = false
+                root.actionBusy = false
                 return root.refresh()
             })
             .catch(function(err) {
-                root.busy = false
+                root.actionBusy = false
                 root.lastError = err.message
                 throw err
             })

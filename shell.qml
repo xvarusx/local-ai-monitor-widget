@@ -77,6 +77,7 @@ Scope {
             RuntimeDashboard {
                 id: runtimeDashboard
                 width: parent.width
+                height: cardScroll.height
                 adapters: [ollamaAdapter, lmstudioAdapter, vllmAdapter]
                 gpuMemory: gpuMemory
                 theme: theme

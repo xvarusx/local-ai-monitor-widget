@@ -81,8 +81,6 @@ Scope {
                 adapters: [ollamaAdapter, lmstudioAdapter, vllmAdapter]
                 gpuMemory: gpuMemory
                 theme: theme
-                onStartRuntime: function(ad) { return startRuntime(ad) }
-                onStopRuntime: function(ad) { return stopRuntime(ad) }
                 onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
                 onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
                 onDeleteModel: function(ad, modelId) { return deleteModel(ad, modelId) }
@@ -122,18 +120,6 @@ Scope {
                 }
             }
         }
-    }
-
-    function startRuntime(adapter) {
-        return adapter.start().catch(function(err) {
-            showToast("Failed to start " + adapter.name + ": " + err.message, "error")
-        })
-    }
-
-    function stopRuntime(adapter) {
-        return adapter.stop().catch(function(err) {
-            showToast("Failed to stop " + adapter.name + ": " + err.message, "error")
-        })
     }
 
     function loadModel(adapter, modelId) {

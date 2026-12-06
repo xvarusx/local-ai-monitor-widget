@@ -15,8 +15,8 @@ Item {
     readonly property color foreground: theme ? theme.foreground : "#c0caf5"
     readonly property color muted: theme ? theme.muted : "#565f89"
     readonly property color accent: theme ? theme.accent : "#7aa2f7"
-    readonly property color success: theme ? theme.success : root.success
-    readonly property color urgent: theme ? theme.urgent : root.urgent
+    readonly property color success: theme ? theme.success : "#9ece6a"
+    readonly property color urgent: theme ? theme.urgent : "#f7768e"
     readonly property color selectedSurface: theme ? theme.surface : "#13141c"
     readonly property string fontFamily: theme ? theme.fontFamily : "monospace"
     readonly property int titleSize: theme ? theme.fontSizeTitle : 14

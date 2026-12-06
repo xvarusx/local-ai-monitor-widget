@@ -8,6 +8,8 @@ Item {
     property var onLoadModel: null
     property var onUnloadModel: null
     property var onDeleteModel: null
+    property var onStartRuntime: null
+    property var onStopRuntime: null
 
     readonly property color surface: theme ? theme.surface : "#13141c"
     readonly property color background: theme ? theme.background : "#1a1b26"
@@ -238,12 +240,12 @@ Item {
                                     }
                                     Text {
                                         text: "×"
-                                        color: "#f7768e"
+                                        color: runtime.id === "lmstudio" ? muted : "#f7768e"
                                         font.pixelSize: 15
                                         anchors.verticalCenter: parent.verticalCenter
                                         MouseArea {
                                             anchors.fill: parent
-                                            onClicked: if (root.onDeleteModel) root.onDeleteModel(runtime, entry.id)
+                                            onClicked: if (runtime.id !== "lmstudio" && root.onDeleteModel) root.onDeleteModel(runtime, entry.id)
                                         }
                                     }
                                 }
@@ -291,8 +293,8 @@ Item {
                             anchors.fill: parent
                             onClicked: {
                                 if (runtime.state === "running") {
-                                    if (root.onUnloadModel) { /* runtime control is wired by the shell */ }
-                                }
+                                    if (root.onStopRuntime) root.onStopRuntime(runtime)
+                                } else if (root.onStartRuntime) root.onStartRuntime(runtime)
                             }
                         }
                     }

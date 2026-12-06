@@ -19,6 +19,7 @@ Item {
     property var loadedModels: []
     property var availableModels: []
     property bool busy: false
+    property bool actionBusy: false
     property string lastError: ""
     property var config
 

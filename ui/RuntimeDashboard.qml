@@ -183,6 +183,7 @@ Item {
                         }
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.selectRuntime(runtime)
                         }
                     }
@@ -284,6 +285,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         MouseArea {
                                             anchors.fill: parent
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                             enabled: selectedSection.runtime && selectedSection.runtime.state === "running"
                                             onClicked: {
                                                 if (entry.loaded) {

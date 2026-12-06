@@ -74,54 +74,17 @@ Scope {
                 width: cardScroll.width
                 spacing: theme.spacingMd
 
-            // VRAM Bar at top
-            VramBar {
-                id: vramBar
+            RuntimeDashboard {
+                id: runtimeDashboard
                 width: parent.width
-                usedVram: gpuMemory.usedVramBytes
-                totalVram: gpuMemory.totalVramBytes
-                temperature: gpuMemory.temperatureC
-                theme: theme
-            }
-
-            // Runtime sections
-            RuntimeSection {
-                id: ollamaSection
-                width: parent.width
-                adapter: ollamaAdapter
+                adapters: [ollamaAdapter, lmstudioAdapter, vllmAdapter]
                 gpuMemory: gpuMemory
-                config: config
                 theme: theme
-                onStart: function(ad) { return startRuntime(ad) }
-                onStop: function(ad) { return stopRuntime(ad) }
+                onStartRuntime: function(ad) { return startRuntime(ad) }
+                onStopRuntime: function(ad) { return stopRuntime(ad) }
                 onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
                 onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
-            }
-
-            RuntimeSection {
-                id: lmstudioSection
-                width: parent.width
-                adapter: lmstudioAdapter
-                gpuMemory: gpuMemory
-                config: config
-                theme: theme
-                onStart: function(ad) { return startRuntime(ad) }
-                onStop: function(ad) { return stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
-            }
-
-            RuntimeSection {
-                id: vllmSection
-                width: parent.width
-                adapter: vllmAdapter
-                gpuMemory: gpuMemory
-                config: config
-                theme: theme
-                onStart: function(ad) { return startRuntime(ad) }
-                onStop: function(ad) { return stopRuntime(ad) }
-                onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
-                onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
+                onDeleteModel: function(ad, modelId) { return deleteModel(ad, modelId) }
             }
             }
         }
@@ -181,6 +144,13 @@ Scope {
     function unloadModel(adapter, modelId) {
         return adapter.unloadModel(modelId).catch(function(err) {
             showToast("Failed to unload model: " + err.message, "error")
+        })
+    }
+
+    function deleteModel(adapter, modelId) {
+        if (!adapter || typeof adapter.deleteModel !== "function") return Promise.resolve()
+        return adapter.deleteModel(modelId).catch(function(err) {
+            showToast("Failed to delete model: " + err.message, "error")
         })
     }
 

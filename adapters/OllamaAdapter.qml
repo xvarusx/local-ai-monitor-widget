@@ -220,10 +220,9 @@ RuntimeAdapterBase {
                 throw err
             })
     }
-}
 
     function deleteModel(name) {
-        if (root.busy) return Promise.resolve()
+        if (root.busy || root.state !== "running") return Promise.resolve()
         root.busy = true
         return root.httpRequest("DELETE", root.endpoint + "/api/delete", JSON.stringify({ name: name }))
             .then(function() {
@@ -236,3 +235,4 @@ RuntimeAdapterBase {
                 throw err
             })
     }
+}

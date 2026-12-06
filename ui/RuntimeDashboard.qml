@@ -76,7 +76,13 @@ Item {
         }))
     }
 
-    function formatBytes(value) {\n        if (value === null || value === undefined || !isFinite(Number(value))) return "n/a"\n        var size = Number(value) / 1073741824\n        return size.toFixed(1) + " GB"\n    }\n\n    function shortDate(value) {
+    function formatBytes(value) {
+        if (value === null || value === undefined || !isFinite(Number(value))) return "n/a"
+        var size = Number(value) / 1073741824
+        return size.toFixed(1) + " GB"
+    }
+
+    function shortDate(value) {
         if (!value) return "—"
         var date = new Date(value)
         return isNaN(date.getTime()) ? "—" : Qt.formatDateTime(date, "dd MMM")

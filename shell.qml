@@ -83,7 +83,6 @@ Scope {
                 theme: theme
                 onLoadModel: function(ad, modelId) { return loadModel(ad, modelId) }
                 onUnloadModel: function(ad, modelId) { return unloadModel(ad, modelId) }
-                onDeleteModel: function(ad, modelId) { return deleteModel(ad, modelId) }
             }
             }
         }
@@ -134,12 +133,7 @@ Scope {
         })
     }
 
-    function deleteModel(adapter, modelId) {
-        if (!adapter || typeof adapter.deleteModel !== "function") return Promise.resolve()
-        return adapter.deleteModel(modelId).catch(function(err) {
-            showToast("Failed to delete model: " + err.message, "error")
-        })
-    }
+
 
     // Toast for notifications
     Toast {

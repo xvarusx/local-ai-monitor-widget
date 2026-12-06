@@ -1,8 +1,5 @@
 import QtQuick
 
-// ModelRow: row for loaded or available model
-// Receives theme as property, handles undefined gracefully
-
 Item {
     id: root
     property var model: null
@@ -10,106 +7,101 @@ Item {
     property bool showAction: true
     property string actionText: "Load"
     property var onAction: null
-
-    // Injected theme (required)
     property var theme
 
-    readonly property color textColor: theme ? theme.foreground : "#cacccc"
-    readonly property color mutedColor: theme ? theme.muted : "#414868"
-    readonly property string fontFamily: theme ? theme.fontFamily : "monospace"
-    readonly property int fontSize: theme ? theme.fontSizeBodySmall : 11
-    readonly property int monoSize: theme ? theme.fontSizeBodySmall : 11
+    readonly property color textColor: theme ? theme.foreground : "#c0caf5"
+    readonly property color mutedColor: theme ? theme.muted : "#565f89"
+    readonly property color borderColor: theme ? theme.border : "#292e42"
+    readonly property string fontFamily: theme ? theme.fontFamily : "sans-serif"
+    readonly property int fontSize: theme ? theme.fontSizeBody : 12
+    readonly property int captionSize: theme ? theme.fontSizeCaption : 10
 
-    width: 360
-    height: isLoaded ? 56 : 40
+    width: parent ? parent.width : 360
+    implicitHeight: isLoaded ? 64 : 48
+    height: implicitHeight
 
-    Column {
+    Rectangle {
         anchors.fill: parent
-        spacing: 2
-
-        Row {
-            spacing: 8
-
-            Text {
-                text: root.model?.name || "Unknown"
-                color: root.textColor
-                font.family: root.fontFamily
-                font.pixelSize: root.fontSize
-                elide: Text.ElideRight
-                width: 200
-            }
-
-            Text {
-                text: root.model?.sizeHuman || "unknown"
-                color: root.mutedColor
-                font.family: root.fontFamily
-                font.pixelSize: root.monoSize
-            }
-
-            Text {
-                text: root.model?.quantization || ""
-                color: root.mutedColor
-                font.family: root.fontFamily
-                font.pixelSize: root.monoSize
-            }
-
-            Text {
-                text: root.model?.parameterCount || ""
-                color: root.mutedColor
-                font.family: root.fontFamily
-                font.pixelSize: root.monoSize
-            }
-        }
-
-        Loader {
-            active: root.isLoaded
-            sourceComponent: loadedDetails
-        }
+        color: theme ? theme.background : "#1a1b26"
+        border.color: borderColor
+        border.width: 1
+        radius: theme ? theme.radiusSmall : 5
     }
 
-    Component {
-        id: loadedDetails
+    Row {
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 8
+
         Column {
-            spacing: 2
+            width: Math.max(0, parent.width - (root.showAction ? 84 : 0) - parent.spacing)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+
+            Text {
+                width: parent.width
+                text: root.model && root.model.name ? root.model.name : "Unknown model"
+                color: textColor
+                font.family: fontFamily
+                font.pixelSize: fontSize
+                font.weight: Font.DemiBold
+                elide: Text.ElideMiddle
+            }
+
             Row {
-                spacing: 16
+                width: parent.width
+                spacing: 8
                 Text {
-                    text: "VRAM: " + (root.model?.vramUsageHuman || "unknown")
-                    color: root.mutedColor
-                    font.family: root.fontFamily
-                    font.pixelSize: root.monoSize
+                    text: root.model && root.model.sizeHuman ? root.model.sizeHuman : "Size unavailable"
+                    color: mutedColor
+                    font.family: fontFamily
+                    font.pixelSize: captionSize
                 }
                 Text {
-                    text: "Context: " + (root.model?.contextLength ? (root.model.contextLength / 1024).toFixed(0) + "k" : "unknown")
-                    color: root.mutedColor
-                    font.family: root.fontFamily
-                    font.pixelSize: root.monoSize
+                    visible: !!(root.model && root.model.quantization)
+                    text: root.model && root.model.quantization ? root.model.quantization : ""
+                    color: mutedColor
+                    font.family: fontFamily
+                    font.pixelSize: captionSize
                 }
                 Text {
-                    text: "Auto-unload: " + (root.model?.autoUnloadAt ? Qt.formatDateTime(new Date(root.model.autoUnloadAt), "HH:mm:ss") : "never")
-                    color: root.mutedColor
-                    font.family: root.fontFamily
-                    font.pixelSize: root.monoSize
+                    visible: !!(root.model && root.model.parameterCount)
+                    text: root.model && root.model.parameterCount ? root.model.parameterCount : ""
+                    color: mutedColor
+                    font.family: fontFamily
+                    font.pixelSize: captionSize
                 }
             }
-            ActionButton {
-                text: "Unload"
-                busy: root.model?.unloading || false
-                theme: theme
-                onAction: function() {
-                    if (root.onAction) return root.onAction(root.model.id, "unload")
+
+            Text {
+                visible: root.isLoaded
+                width: parent.width
+                text: {
+                    if (!root.model) return ""
+                    var details = []
+                    details.push("VRAM " + (root.model.vramUsageHuman || "n/a"))
+                    if (root.model.contextLength) details.push("Context " + Number(root.model.contextLength).toLocaleString())
+                    if (root.model.autoUnloadAt) details.push("Expires " + Qt.formatDateTime(new Date(root.model.autoUnloadAt), "HH:mm"))
+                    return details.join("  ·  ")
                 }
+                color: mutedColor
+                font.family: fontFamily
+                font.pixelSize: captionSize
+                elide: Text.ElideRight
             }
         }
-    }
 
-    ActionButton {
-        visible: !root.isLoaded && root.showAction
-        text: root.actionText
-        busy: root.model?.loading || false
-        theme: theme
-        onAction: function() {
-            if (root.onAction) return root.onAction(root.model.id, "load")
+        ActionButton {
+            visible: root.showAction
+            width: 76
+            height: 28
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.isLoaded ? "Unload" : root.actionText
+            busy: root.model ? (root.model.loading || root.model.unloading || false) : false
+            theme: root.theme
+            onAction: function() {
+                if (root.onAction && root.model) return root.onAction(root.model.id, root.isLoaded ? "unload" : "load")
+            }
         }
     }
 }

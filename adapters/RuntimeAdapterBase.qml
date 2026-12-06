@@ -45,7 +45,7 @@ Item {
             if (!proc) { resolve(false); return }
             proc.done = resolve
             var value = String(command)
-            var check = value.indexOf("~/") === 0 ? "test -x \"$HOME/${value.slice(2)}\"" : "command -v " + root.shellQuote(value) + " >/dev/null 2>&1 || test -x " + root.shellQuote(value)
+            var check = value.indexOf("~/") === 0 ? "test -x \"$HOME/" + value.slice(2) + "\"" : "command -v " + root.shellQuote(value) + " >/dev/null 2>&1 || test -x " + root.shellQuote(value)
             proc.command = ["sh", "-lc", check]
             proc.running = true
         })

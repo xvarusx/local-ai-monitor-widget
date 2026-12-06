@@ -14,6 +14,35 @@ RuntimeAdapterBase {
     // Reusable process for shell commands
     property Process shellProc: Process { command: ["sh", "-c", ""] }
 
+    function refreshCliInventory() {
+        return root.runProcess(["ollama", "list"]).then(function(result) {
+            var lines = String(result.stdout || "").split("\n")
+            var models = []
+            for (var i = 1; i < lines.length; i++) {
+                var line = lines[i].trim()
+                if (!line) continue
+                var match = line.match(/^(\S+)\s+(\S+)\s+([0-9.]+)\s+(B|KB|MB|GB|TB)\s+(.+)$/i)
+                if (!match) continue
+                var amount = Number(match[3])
+                var unit = match[4].toUpperCase()
+                var multiplier = unit === "KB" ? 1024 : unit === "MB" ? 1048576 : unit === "GB" ? 1073741824 : unit === "TB" ? 1099511627776 : 1
+                var bytes = amount * multiplier
+                models.push({
+                    id: match[1],
+                    name: match[1],
+                    displayId: match[2],
+                    sizeBytes: bytes,
+                    sizeHuman: match[3] + " " + unit,
+                    modifiedAt: match[5],
+                    sourceRuntime: "ollama",
+                    isLoaded: false
+                })
+            }
+            root.availableModels = models
+            return models
+        })
+    }
+
     function refresh() {
         if (root.busy) return Promise.resolve()
         root.busy = true
@@ -92,11 +121,18 @@ RuntimeAdapterBase {
                     if (found) {
                         root.endpoint = endpoint
                         root.port = parseInt(endpoint.split(":").pop()) || 11434
+                        root.lastError = "Ollama server is not responding"
+                        return root.refreshCliInventory().then(function() {
+                            root.busy = false
+                        }).catch(function(cliError) {
+                            root.lastError = "Ollama is installed; local inventory unavailable: " + cliError.message
+                            root.busy = false
+                        })
                     } else {
                         root.endpoint = null
                         root.port = 0
                     }
-                    if (found && err && err.message) root.lastError = "API unavailable: " + err.message
+                    if (found) root.lastError = "Ollama server is not responding"
                     root.busy = false
                 })
             })

@@ -138,6 +138,28 @@ qs -c 'import Quickshell; Quickshell.ipc("ai-card", "toggle")'
 - **Theme**: Standalone Theme.qml (no Omarchy Commons dependency)
 - **Config**: Local settings.json + config.json + examples
 
+## Runtime Detection and Telemetry
+
+The widget distinguishes **not installed**, **installed but stopped**, and **running**:
+
+- Ollama is considered running only when its `/api/version`, `/api/ps`, and `/api/tags` endpoints respond. If the API is unavailable, the local `ollama` executable is checked before reporting stopped vs. not installed.
+- LM Studio is considered running only when its OpenAI-compatible `/v1/models` endpoint responds. If it does not, the configured `lms` CLI path (or `lms` on PATH) is checked.
+- vLLM profiles are probed through `/health`; the widget then reads `/v1/models` for actual served model IDs. A configured profile alone is not treated as a running server.
+- When a runtime is missing or stopped, live model data is cleared rather than retaining stale values.
+- GPU memory is read from `nvidia-smi`. Byte counters use 64-bit QML `real` values to avoid signed 32-bit overflow.
+- Ollama VRAM usage is taken from the API's `size_vram` field. LM Studio and vLLM model VRAM are shown as unavailable when their queried endpoints do not provide a trustworthy value; the widget does not substitute model disk size or a guessed number.
+
+Each HTTP request has its own process and completion callbacks, so simultaneous runtime probes cannot overwrite one another. The polling service explicitly registers all three adapters and prevents overlapping refreshes.
+
+### Manual validation
+
+1. Run the widget with all three runtimes stopped; installed runtimes should show **Offline**, missing runtimes **Missing**, and neither should show stale model metrics.
+2. Start Ollama with no model loaded; it should show **Online** and **No models currently loaded**.
+3. Load an Ollama model; confirm the loaded model's VRAM uses `size_vram`, not total model size.
+4. Start LM Studio's local server; confirm `/v1/models` controls its Online state. Stop the server and confirm the model list clears.
+5. Start a configured vLLM profile; confirm `/health` marks it Online even if `/health` returns an empty body, and served model names come from `/v1/models`.
+6. Check a GPU with more than 2 GiB of VRAM; used/total byte values must remain positive and must not wrap around. Without `nvidia-smi`, show **Unavailable**, not 0 GB.
+
 ## VRAM Warning Logic
 
 - Checks free VRAM before Start/Load actions

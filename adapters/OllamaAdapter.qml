@@ -22,9 +22,11 @@ RuntimeAdapterBase {
         root.endpoint = endpoint
         root.port = parseInt(endpoint.split(":").pop()) || 11434
         root.lastError = ""
+        var apiReachable = false
 
         return root.httpGet(endpoint + "/api/version")
             .then(function(versionData) {
+                apiReachable = true
                 root.installed = true
                 root.version = versionData && versionData.version ? versionData.version : "unknown"
                 return root.httpGet(endpoint + "/api/ps")
@@ -71,6 +73,14 @@ RuntimeAdapterBase {
             })
             .catch(function(err) {
                 root.clearRuntimeData()
+                if (apiReachable) {
+                    root.installed = true
+                    root.endpoint = endpoint
+                    root.port = parseInt(endpoint.split(":").pop()) || 11434
+                    root.setState("running", "Model telemetry unavailable: " + err.message)
+                    root.busy = false
+                    return
+                }
                 root.version = null
                 return root.checkExecutable("ollama").then(function(found) {
                     root.installed = found

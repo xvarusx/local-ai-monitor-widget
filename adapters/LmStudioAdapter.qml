@@ -16,6 +16,21 @@ RuntimeAdapterBase {
     // Reusable processes
     property Process shellProc: Process { command: ["sh", "-c", ""] }
 
+    // Read optional local inventory through the configured LM Studio CLI.
+    // API model listings only include models currently served by the server.
+    function runCli(subcommand) {
+        var cli = String(root.cliPath || "~/.lmstudio/bin/lms")
+        var executable = cli.indexOf("~/") === 0 ? '"$HOME/' + cli.slice(2) + '"' : root.shellQuote(cli)
+        return new Promise(function(resolve) {
+            var qml = 'import QtQuick; import Quickshell.Io; Process { id: p; property string output: ""; property var done: null; stdout: StdioCollector { waitForEnd: true; onStreamFinished: p.output = text }; onExited: function(code) { var cb = p.done; if (cb) cb(code === 0 ? p.output : ""); Qt.callLater(function() { p.destroy() }) } }'
+            var proc = Qt.createQmlObject(qml, root)
+            if (!proc) { resolve(""); return }
+            proc.done = resolve
+            proc.command = ["sh", "-lc", executable + " " + subcommand]
+            proc.running = true
+        })
+    }
+
     function refresh() {
         if (root.busy) return Promise.resolve()
         root.busy = true
@@ -52,7 +67,32 @@ RuntimeAdapterBase {
                 root.installed = true
                 root.version = response && response.version ? response.version : null
                 root.setState("running")
-                root.busy = false
+                return root.runCli("ls --json").then(function(raw) {
+                    try {
+                        var inventory = JSON.parse(raw || "[]")
+                        if (!Array.isArray(inventory) && inventory && Array.isArray(inventory.models))
+                            inventory = inventory.models
+                        if (Array.isArray(inventory)) {
+                            root.availableModels = inventory.map(function(m) {
+                                var size = m.sizeBytes !== undefined && m.sizeBytes !== null ? Number(m.sizeBytes) : null
+                                return {
+                                    id: m.modelKey || m.name,
+                                    name: m.displayName || m.modelKey || m.name,
+                                    sizeBytes: size,
+                                    sizeHuman: root.formatSize(size),
+                                    quantization: m.quantization ? (m.quantization.name || m.quantization) : null,
+                                    parameterCount: m.paramsString || null,
+                                    contextLength: null,
+                                    sourceRuntime: "lmstudio",
+                                    isLoaded: root.loadedModels.some(function(loaded) { return loaded.id === (m.modelKey || m.name) })
+                                }
+                            })
+                        }
+                    } catch (e) {
+                        console.warn("LM Studio: could not parse lms ls --json:", e)
+                    }
+                    root.busy = false
+                })
             })
             .catch(function(apiError) {
                 return root.checkExecutable(cli).then(function(found) {

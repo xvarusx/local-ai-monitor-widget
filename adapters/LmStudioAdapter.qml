@@ -8,6 +8,7 @@ RuntimeAdapterBase {
     readonly property string name: "LM Studio"
 
     property string cliPath: "~/.lmstudio/bin/lms"
+    property bool inventoryFetched: false
 
     // Injected dependencies
     property var config
@@ -65,10 +66,46 @@ RuntimeAdapterBase {
                 root.installed = true
                 root.version = response && response.version ? response.version : null
                 root.setState("running")
-                // Do not invoke the lms CLI during polling: lms commands can
-                // wake the LM Studio desktop app when it is closed.
-                root.availableModels = root.loadedModels.slice(0)
-                root.busy = false
+                // Only query the CLI after the local API has proved the
+                // runtime is already active. Never run lms ls while offline:
+                // the CLI can wake the desktop application automatically.
+                if (root.inventoryFetched) {
+                    root.busy = false
+                    return
+                }
+                return root.runCli("ls --json").then(function(raw) {
+                    try {
+                        var inventory = JSON.parse(raw || "[]")
+                        if (!Array.isArray(inventory) && inventory && Array.isArray(inventory.models))
+                            inventory = inventory.models
+                        if (Array.isArray(inventory) && inventory.length) {
+                            root.availableModels = inventory.map(function(m) {
+                                var size = m.sizeBytes !== undefined && m.sizeBytes !== null ? Number(m.sizeBytes) : null
+                                return {
+                                    id: m.modelKey || m.name,
+                                    name: m.displayName || m.modelKey || m.name,
+                                    displayId: m.modelKey || m.name,
+                                    sizeBytes: size,
+                                    sizeHuman: root.formatSize(size),
+                                    modifiedAt: m.modifiedAt || m.updatedAt || null,
+                                    sourceRuntime: "lmstudio",
+                                    isLoaded: root.loadedModels.some(function(loaded) {
+                                        return loaded.id === (m.modelKey || m.name)
+                                    })
+                                }
+                            })
+                        }
+                    } catch (e) {
+                        console.warn("LM Studio: could not parse local model inventory:", e)
+                        root.availableModels = root.loadedModels.slice(0)
+                    }
+                    root.inventoryFetched = true
+                    root.busy = false
+                }).catch(function() {
+                    root.availableModels = root.loadedModels.slice(0)
+                    root.inventoryFetched = true
+                    root.busy = false
+                })
             })
             .catch(function(apiError) {
                 return root.checkExecutable(cli).then(function(found) {
@@ -82,7 +119,7 @@ RuntimeAdapterBase {
                         root.endpoint = endpoint
                         root.port = parseInt(endpoint.split(":").pop()) || 1234
                         root.setState("stopped")
-                        root.lastError = "LM Studio server is not responding"
+                        root.inventoryFetched = false
                         // Never call lms ls while the server is offline.
                         // LM Studio's CLI can launch the desktop app automatically.
                         root.availableModels = []

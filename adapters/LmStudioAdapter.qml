@@ -107,6 +107,23 @@ RuntimeAdapterBase {
                         root.port = parseInt(endpoint.split(":").pop()) || 1234
                         root.setState("stopped")
                         root.lastError = "LM Studio server is not responding"
+                        return root.runCli("ls --json").then(function(raw) {
+                            try {
+                                var inventory = JSON.parse(raw || "[]")
+                                if (!Array.isArray(inventory) && inventory && Array.isArray(inventory.models)) inventory = inventory.models
+                                if (Array.isArray(inventory)) {
+                                    root.availableModels = inventory.map(function(m) {
+                                        var size = m.sizeBytes !== undefined && m.sizeBytes !== null ? Number(m.sizeBytes) : null
+                                        return { id: m.modelKey || m.name, name: m.displayName || m.modelKey || m.name,
+                                            displayId: m.modelKey || m.name, sizeBytes: size, sizeHuman: root.formatSize(size),
+                                            modifiedAt: m.modifiedAt || m.updatedAt || null,
+                                            quantization: m.quantization ? (m.quantization.name || m.quantization) : null,
+                                            parameterCount: m.paramsString || null, sourceRuntime: "lmstudio", isLoaded: false }
+                                    })
+                                }
+                            } catch (e) { console.warn("LM Studio: could not parse offline model inventory:", e) }
+                            root.busy = false
+                        })
                     } else {
                         root.endpoint = null
                         root.port = 0

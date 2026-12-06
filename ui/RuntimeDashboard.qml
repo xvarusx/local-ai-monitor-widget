@@ -189,7 +189,7 @@ Item {
                 }
             }
 
-            Rectangle { width: parent.width; height: 1; color: root.borderColor; opacity: 0.8 }
+            Rectangle { width: parent.width; height: 1; color: root.borderColor }
 
             // Only the selected runner's inventory is shown.
             Column {
@@ -339,7 +339,7 @@ Item {
                 }
             }
 
-            Rectangle { width: parent.width; height: 1; color: root.borderColor; opacity: 0.55 }
+            Rectangle { width: parent.width; height: 1; color: root.borderColor }
 
             Text {
                 visible: root.gpuMemory && root.gpuMemory.totalVramBytes > 0
